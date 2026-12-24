@@ -1,0 +1,32 @@
+@inherits PfComponent
+
+@{
+    var latest = S.LatestBia;
+}
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>Composizione corporea<InfoButton Topic="bia" Label="bioimpedenza" /></h2>
+        @if (latest is not null)
+        {
+            <a class="pf-link" href="bia">Tutte le BIA<Icon Name="chevron" Size="18" /></a>
+        }
+    </div>
+    @if (latest is null)
+    {
+        <p class="pf-muted">Aggiungi le bioimpedenze (BIA) fatte dalla nutrizionista: fotografa il referto o scegli il PDF, i valori si compilano da soli.</p>
+        <div class="pf-actions"><a class="pf-btn" href="bia/nuova"><Icon Name="plus" Size="20" />Aggiungi una BIA</a></div>
+    }
+    else
+    {
+        <a class="pf-plain-link" href="bia">
+            <span class="pf-tile-cap">BIA del @latest.Date.ToString("d MMMM yyyy", Fmt.It)</span>
+            <div class="pf-tiles pf-gap-top">
+                @foreach (var key in BiaView.SummaryKeys(latest).Take(3))
+                {
+                    var f = BiaFields.Get(key);
+                    <StatTile Label="@f.Short" Value="@BiaView.ValueText(f, latest.Get(key)!.Value)" Unit="@BiaView.UnitText(f)" />
+                }
+            </div>
+        </a>
+    }
+</section>

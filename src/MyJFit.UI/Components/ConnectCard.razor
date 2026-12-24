@@ -1,0 +1,63 @@
+@inherits PfComponent
+
+@if (!State.Health.Available)
+{
+    <section class="pf-card pf-card-accent">
+        <h2>Health Connect non è pronto</h2>
+        <p>MyJFit legge pesate e allenamenti da Health Connect. Installalo o aggiornalo dal Play Store, poi torna qui.</p>
+        <div class="pf-actions">
+            <button class="pf-btn pf-btn-primary" @onclick="State.Health.OpenStore">Apri il Play Store</button>
+        </div>
+    </section>
+}
+else if (_perms is { granted: 0 })
+{
+    <section class="pf-card pf-card-accent">
+        <h2>Collega Health Connect</h2>
+        <p>Serve il permesso di leggere allenamenti, battito, passi, sonno, calorie, peso e grasso corporeo. L'app legge soltanto e tiene tutto sul telefono.</p>
+        <p class="pf-muted">Nella schermata di Health Connect scegli «Consenti tutto»; se te lo chiede, consenti anche l'accesso ai dati passati.</p>
+        <div class="pf-actions">
+            <button class="pf-btn pf-btn-primary" @onclick="Request" disabled="@_busy">Concedi i permessi</button>
+        </div>
+        @if (_error is not null)
+        {
+            <p class="pf-callout pf-callout-warn">@_error</p>
+        }
+    </section>
+}
+else if (_perms is { } p && p.granted < p.requested && !Hide)
+{
+    <p class="pf-callout pf-callout-info">
+        Permessi concessi: @p.granted di @p.requested. <button class="pf-link" @onclick="Request">Concedi gli altri</button>
+        @if (p.requested - p.granted <= 3)
+        {
+            <br /><span class="pf-small">Le calorie servono al bilancio energetico.</span>
+        }
+    </p>
+}
+
+@code {
+    [Parameter] public bool Hide { get; set; }
+    (int granted, int requested)? _perms;
+    bool _busy;
+    string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (State.Health.Available) _perms = await State.Health.PermissionsAsync();
+    }
+
+    async Task Request()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await State.Health.RequestPermissionsAsync();
+            _perms = await State.Health.PermissionsAsync();
+            if (_perms is { granted: > 0 }) await State.SyncAsync(force: true);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

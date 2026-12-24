@@ -1,0 +1,7 @@
+{
+  "version": "1.8.4",
+  "build": 15,
+  "apk": "https://raw.githubusercontent.com/gennaro-russo/MyJFit/main/docs/update/MyJFit.apk",
+  "sha256": "126b1d218903f11e98eda39761e9c8dcf9ee0076dcb376f6fa7aa867e297fe8f",
+  "notes": "La stessa attività scritta da due app (per esempio Mi Fitness e Google Fit) si conta una volta sola: i doppioni, anche quelli già salvati, si nascondono da soli e non entrano più in settimane, record e statistiche. Si vedono in fondo alla settimana e si possono rimettere; ogni allenamento si può anche nascondere a mano. Orario di partenza nell'elenco quando nello stesso giorno ce n'è più di uno."
+}

@@ -1,0 +1,375 @@
+@page "/allenamenti/{Id}"
+@inherits PfComponent
+
+@{
+    var s = S;
+    // Anche i doppioni nascosti e gli allenamenti più vecchi di quelli in elenco.
+    var st = State.FindWorkout(Id);
+}
+
+@if (st is null)
+{
+    <PageHeader Title="Allenamento" Back="allenamenti" />
+    <section class="pf-card"><p class="pf-empty">Allenamento non trovato.</p></section>
+}
+else
+{
+    var w = st.Workout;
+    var p = s.Profile;
+    var title = st.IsLongRun ? "Corsa lunga" : w.Kind switch
+    {
+        WorkoutKind.Run => "Corsa",
+        WorkoutKind.Walk => st.IsLunchWalk ? "Camminata a pranzo" : "Camminata",
+        WorkoutKind.Strength => "Forza",
+        _ => w.Title ?? "Allenamento",
+    };
+    var cmp = WorkoutAnalysis.CompareWithPrevious(st, s.Workouts);
+
+    <PageHeader Title="@title" Subtitle="@($"{Fmt.DateTime(w.Start)} – {Fmt.Time(w.End)}")" Back="allenamenti">
+        <Actions>
+            <InfoButton Topic="riepilogo" Label="riepilogo dell'allenamento" />
+            <PdfShareButton Build="() => PdfReports.Allenamento(S, st, st.Workout.RouteStatus == RouteStatus.Available)" Label="Condividi l'allenamento in PDF" />
+        </Actions>
+    </PageHeader>
+
+    @if (w.Visibility == WorkoutVisibility.Hide)
+    {
+        <div class="pf-callout pf-callout-info pf-dup-note">
+            <p><strong>Allenamento nascosto.</strong> Non conta in settimane, record e statistiche.</p>
+            <button class="pf-btn" @onclick="() => SetVisibility(WorkoutVisibility.Auto)">Mostralo di nuovo</button>
+        </div>
+    }
+    else if (w.DuplicateOf is { } keepId)
+    {
+        var keep = State.FindWorkout(keepId)?.Workout;
+        <div class="pf-callout pf-callout-info pf-dup-note">
+            <p>
+                <strong>È un doppione<InfoButton Topic="doppioni" Label="doppioni" /></strong>
+                @if (keep is not null)
+                {
+                    <text>La stessa attività c'è già: <a href="@($"allenamenti/{Uri.EscapeDataString(keep.Id)}")">@WorkoutText.Kind(keep) @WorkoutText.Span(keep)</a>, @WorkoutText.Size(keep), da @Origins.Name(keep.Source).</text>
+                }
+                Questo, da @WorkoutText.By(w), non si conta.
+            </p>
+            <button class="pf-btn" @onclick="() => SetVisibility(WorkoutVisibility.Show)">Non è un doppione: mostralo</button>
+        </div>
+    }
+
+    <section class="pf-card">
+        <div class="pf-tiles">
+            <StatTile Label="Durata" Value="@Fmt.Duration(w.DurationMin)" />
+            @if (w.DistanceKm is { } km && km > 0.1)
+            {
+                <StatTile Label="Distanza" Value="@Fmt.Km(km)" Unit="km" />
+            }
+            @if (st.PaceMinPerKm is { } pace)
+            {
+                <StatTile Label="Passo medio" Value="@Fmt.Pace(pace)" Unit="/km" />
+            }
+            @if (st.AvgHr is { } avg)
+            {
+                <StatTile Label="FC media" Value="@Math.Round(avg).ToString()" Unit="bpm"
+                          Note="@(st.IsLongRun ? (avg <= p.LongRunAvgLimit ? $"sotto {p.LongRunAvgLimit}" : $"sopra {p.LongRunAvgLimit}") : null)"
+                          NoteClass="@(avg <= p.LongRunAvgLimit ? "good" : "warn")" />
+                <StatTile Label="FC massima" Value="@st.MaxHr.ToString()" Unit="bpm" />
+                <StatTile Label="@($"Sopra {p.AnaerobicFrom}")" Value="@Fmt.N(st.MinutesAbove, 0)" Unit="min"
+                          Note="@(st.IsLongRun ? $"limite {p.LongRunMinutesAboveLimit}" : null)"
+                          NoteClass="@(st.MinutesAbove <= p.LongRunMinutesAboveLimit ? "good" : "warn")" />
+            }
+            @if (st.Trimp is { } trimp)
+            {
+                <StatTile Label="Carico (TRIMP)" Value="@Math.Round(trimp).ToString()" />
+            }
+            @if (st.First10KmSec is { } t10)
+            {
+                <StatTile Label="Primi 10 km" Value="@Fmt.Clock(t10)" />
+            }
+        </div>
+    </section>
+
+    var held = s.Records.Where(r => r.Workout?.Id == w.Id).ToList();
+    var was = s.Records.Where(r => r.Workout?.Id != w.Id && r.History.Any(h => h.WorkoutId == w.Id)).ToList();
+    @if (held.Count + was.Count > 0)
+    {
+        <section class="pf-card @(held.Count > 0 ? "pf-card-accent" : "")">
+            <div class="pf-card-head">
+                <h2 class="pf-rec-head"><Icon Name="trophy" Size="22" />@(held.Count == 1 ? "Record" : held.Count > 1 ? $"{held.Count} record" : "Era un record")</h2>
+                <a class="pf-link" href="record">Tutti<Icon Name="chevron" Size="18" /></a>
+            </div>
+            @if (held.Count > 0)
+            {
+                <div class="pf-rec-list">
+                    @foreach (var r in held)
+                    {
+                        <RecordRow Record="r" Today="s.Today" Link="false" ShowDetail="false" Compact="true" />
+                    }
+                </div>
+            }
+            @if (was.Count > 0)
+            {
+                <p class="pf-muted pf-small @(held.Count > 0 ? "pf-gap-top" : "")">@(held.Count > 0 ? "È stato anche il record di" : "È stato il record di"): @string.Join(", ", was.Select(r => r.Title.ToLowerInvariant())), poi battuto.</p>
+            }
+        </section>
+    }
+
+    @if (w.Kind is WorkoutKind.Run or WorkoutKind.Walk)
+    {
+        <section class="pf-card">
+            <div class="pf-card-head">
+                <h2>Percorso<InfoButton Topic="percorso" Label="percorso" /></h2>
+            </div>
+            @switch (w.RouteStatus)
+            {
+                case RouteStatus.Available:
+                    <div id="pdf-all-map"><RouteMap Stats="st" Points="RouteFor(w)" Profile="p" /></div>
+                    break;
+                case RouteStatus.NeedsConsent:
+                    <p>Il percorso GPS c'è, ma Health Connect chiede il tuo consenso per mostrarlo.</p>
+                    <button class="pf-btn pf-btn-primary pf-wide" disabled="@_askingRoute" @onclick="AskRoute">
+                        <Icon Name="map" Size="20" />@(_askingRoute ? "Attendo Health Connect…" : "Mostra il percorso")
+                    </button>
+                    <p class="pf-muted pf-small pf-gap-top">Nella finestra di Health Connect scegli di consentire tutti i percorsi: da quel momento arrivano da soli anche per gli altri allenamenti.</p>
+                    break;
+                case RouteStatus.None:
+                    <p class="pf-muted">Health Connect non ha un percorso GPS per questo allenamento: di solito vuol dire che è stato registrato senza GPS.</p>
+                    <button class="pf-btn pf-btn-ghost pf-wide" disabled="@_askingRoute" @onclick="CheckRoute"><Icon Name="refresh" Size="20" />@(_askingRoute ? "Controllo…" : "Ricontrolla")</button>
+                    break;
+                default:
+                    <p class="pf-muted">Percorso non ancora controllato.</p>
+                    <button class="pf-btn pf-btn-primary pf-wide" disabled="@_askingRoute" @onclick="CheckRoute"><Icon Name="map" Size="20" />@(_askingRoute ? "Controllo…" : "Controlla adesso")</button>
+                    break;
+            }
+            @if (_routeMsg is not null)
+            {
+                <p class="pf-callout pf-callout-info">@_routeMsg</p>
+            }
+        </section>
+    }
+
+    @if (st.HasHr)
+    {
+        <section class="pf-card">
+            <div class="pf-card-head">
+                <h2>Battito<InfoButton Topic="battito" Label="battito" /></h2>
+                <span class="pf-muted">@st.Samples campioni, uno ogni @Fmt.N(st.MedianIntervalSec ?? 0) s</span>
+            </div>
+            <div id="pdf-all-hr"><HrChart Stats="st" Profile="p" /></div>
+            @if (st.DriftBpm is { } drift)
+            {
+                <p class="pf-note">
+                    <strong>Deriva cardiaca: @Fmt.Delta(drift, 0) bpm</strong>
+                    (prima metà @Math.Round(st.FirstHalfAvg ?? 0), seconda metà @Math.Round(st.SecondHalfAvg ?? 0), senza i primi 10 minuti).
+                    @(drift > 5 ? "Oltre 5 bpm: caldo, vestiti pesanti, poca acqua o ritmo troppo alto." : "Sotto 5 bpm: ritmo sostenibile.")
+                </p>
+            }
+            @if (st.Spikes.Count > 0)
+            {
+                <p class="pf-note">
+                    <strong>@st.Spikes.Count @(st.Spikes.Count == 1 ? "picco escluso" : "picchi esclusi")</strong>
+                    dai calcoli: salite improvvise di oltre 15 bpm rientrate entro 90 secondi, tipiche di quando prendi il telefono.
+                </p>
+            }
+            @if (st.Gaps.Count > 0)
+            {
+                <p class="pf-note pf-muted">@st.Gaps.Count @(st.Gaps.Count == 1 ? "buco" : "buchi") nella registrazione del battito.</p>
+            }
+        </section>
+
+        <section class="pf-card">
+            <div class="pf-card-head">
+                <h2>Tempo nelle fasce<InfoButton Topic="fasce" Label="fasce del battito" /></h2>
+            </div>
+            <Segmented T="bool" Small="true" Label="Zone" Options="ZoneModes" Value="_karvonen" ValueChanged="v => _karvonen = v" />
+            @{
+                var total = st.BandMinutes.Sum();
+                var pct = total > 0 ? st.MinutesAbove / total * 100 : 0;
+            }
+            <div class="pf-ro">
+                <div class="pf-ro-l">
+                    <div class="pf-ro-v">@ChartMath.MinSec(st.MinutesAbove)<small> sopra @p.AnaerobicFrom</small></div>
+                    <div class="pf-ro-s">@Math.Round(pct)% del tempo@(st.IsLongRun ? $" · limite {p.LongRunMinutesAboveLimit}′" : "")</div>
+                </div>
+                @if (st.IsLongRun)
+                {
+                    <div class="pf-ro-r">
+                        @if (st.MinutesAbove > p.LongRunMinutesAboveLimit)
+                        {
+                            <span class="pf-pill warn">▲ oltre il limite</span>
+                        }
+                        else
+                        {
+                            <span class="pf-pill good">entro il limite</span>
+                        }
+                    </div>
+                }
+            </div>
+            @if (_karvonen)
+            {
+                <ZoneBars Minutes="st.ZoneMinutes.Skip(1).ToArray()" Names="KarvonenNames" Ranges="KarvonenRanges(p)" DividerAfter="null" />
+                <p class="pf-chart-note">Sotto Z1: @ChartMath.Minutes(st.ZoneMinutes[0]) (riscaldamento e defaticamento). Zone calcolate con battito a riposo @p.RestingHr e massimo @p.MaxHr.</p>
+            }
+            else
+            {
+                <ZoneBars Minutes="st.BandMinutes" Names="Profile.BandNames" Ranges="BandRanges(p)" />
+                <p class="pf-chart-note">Le stesse fasce di Mi Fitness (percentuali di @p.MaxHr): i minuti si possono confrontare con l'app.</p>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="pf-card">
+            <p class="pf-empty">
+                @(w.Start < s.Now.AddDays(-75)
+                    ? "Battito non letto: l'allenamento è più vecchio di 75 giorni."
+                    : "Nessun dato di battito per questo allenamento in Health Connect.")
+            </p>
+        </section>
+    }
+
+    @if (st.Splits.Count > 0)
+    {
+        <section class="pf-card">
+            <div class="pf-card-head"><h2>Parziali al km<InfoButton Topic="parziali" Label="parziali" /></h2></div>
+            <table class="pf-table">
+                <thead><tr><th>Km</th><th class="num">Tempo</th><th class="num">Passo</th><th class="num">FC</th></tr></thead>
+                <tbody>
+                    @foreach (var sp in st.Splits)
+                    {
+                        <tr>
+                            <td>@(sp.IsPartial ? Fmt.Km(sp.AtKm) : sp.Km.ToString())</td>
+                            <td class="num">@Fmt.Clock(st.Splits.Where(x => x.Km <= sp.Km).Sum(x => x.Seconds))</td>
+                            <td class="num">@Fmt.Pace(sp.PaceSec / 60)</td>
+                            <td class="num">@(sp.AvgHr is { } h ? Math.Round(h).ToString() : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (st.FastStart)
+            {
+                <p class="pf-callout pf-callout-warn">Partenza veloce: il primo km è stato più rapido di oltre 15 secondi rispetto agli altri.</p>
+            }
+        </section>
+    }
+
+    @if (cmp is not null)
+    {
+        var prev = cmp.Previous;
+        <section class="pf-card">
+            <div class="pf-card-head">
+                <h2>Rispetto al lungo precedente<InfoButton Topic="confronto" Label="confronto" /></h2>
+                <span class="pf-muted">@Fmt.Date(prev.Workout.Start)</span>
+            </div>
+            <table class="pf-table">
+                <thead><tr><th></th><th class="num">Questo</th><th class="num">Precedente</th><th class="num">Differenza</th></tr></thead>
+                <tbody>
+                    <CompareRow Label="FC media" A="st.AvgHr" B="prev.AvgHr" Format="0" LowerIsBetter="true" />
+                    <CompareRow Label="@($"Minuti sopra {p.AnaerobicFrom}")" A="st.MinutesAbove" B="prev.MinutesAbove" Format="0" LowerIsBetter="true" />
+                    <CompareRow Label="TRIMP" A="st.Trimp" B="prev.Trimp" Format="0" />
+                    <CompareRow Label="Distanza (km)" A="st.Workout.DistanceKm" B="prev.Workout.DistanceKm" Format="0.00" />
+                    @if (st.First10KmSec is not null && prev.First10KmSec is not null)
+                    {
+                        <CompareRow Label="Primi 10 km (min)" A="st.First10KmSec / 60" B="prev.First10KmSec / 60" Format="0.0" LowerIsBetter="true" />
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
+
+    var copies = w.Hidden ? new List<Workout>() : State.DuplicatesOf(w.Id);
+    @if (copies.Count > 0)
+    {
+        <section class="pf-card">
+            <div class="pf-card-head">
+                <h2>@WorkoutText.HiddenLabel(copies)<InfoButton Topic="doppioni" Label="doppioni" /></h2>
+            </div>
+            <p class="pf-muted pf-small">La stessa attività scritta un'altra volta in Health Connect: si conta solo questa.</p>
+            @foreach (var d in copies)
+            {
+                <DuplicateRow Workout="d" />
+            }
+        </section>
+    }
+
+    <section class="pf-card">
+        <div class="pf-card-head"><h2>Note</h2></div>
+        <textarea class="pf-textarea" rows="3" placeholder="Meteo, abbigliamento, telefonate, come ti sentivi…" @bind="_note" @bind:after="SaveNote"></textarea>
+        @if (_saved)
+        {
+            <p class="pf-muted">Nota salvata.</p>
+        }
+    </section>
+
+    <p class="pf-footnote">
+        Fonte: @WorkoutText.By(w)
+        @if (!w.Hidden)
+        {
+            <br /><button class="pf-link" @onclick="() => SetVisibility(WorkoutVisibility.Hide)">Nascondi questo allenamento</button>
+        }
+    </p>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    bool _karvonen;
+    string? _note;
+    bool _saved;
+    string? _loadedFor;
+    static readonly (bool, string)[] ZoneModes = { (false, "Mi Fitness"), (true, "Karvonen") };
+
+    protected override void OnParametersSet()
+    {
+        if (_loadedFor == Id) return;
+        _loadedFor = Id;
+        _note = State.FindWorkout(Id)?.Workout.Note;
+        _saved = false;
+    }
+
+    List<RoutePoint>? _route;
+    string? _routeFor;
+    bool _askingRoute;
+    string? _routeMsg;
+
+    List<RoutePoint> RouteFor(Workout w)
+    {
+        if (_routeFor != w.Id || _route is null)
+        {
+            _route = State.GetRoute(w.Id);
+            _routeFor = w.Id;
+        }
+        return _route;
+    }
+
+    async Task CheckRoute()
+    {
+        _askingRoute = true;
+        _routeMsg = null;
+        _route = null;
+        StateHasChanged();
+        _routeMsg = await State.CheckRouteAsync(Id);
+        _askingRoute = false;
+    }
+
+    async Task AskRoute()
+    {
+        _askingRoute = true;
+        _routeMsg = null;
+        _route = null;
+        StateHasChanged();
+        _routeMsg = await State.RequestRouteAsync(Id);
+        _askingRoute = false;
+    }
+
+    void SetVisibility(WorkoutVisibility v) => State.SetWorkoutVisibility(Id, v);
+
+    void SaveNote()
+    {
+        State.SetWorkoutNote(Id, _note);
+        _saved = true;
+    }
+
+    static readonly string[] KarvonenNames = { "Z1", "Z2", "Z3", "Z4", "Z5" };
+
+    static string[] BandRanges(Profile p) => ChartMath.BandRanges(p);
+
+    static string[] KarvonenRanges(Profile p) => ChartMath.KarvonenRanges(p);
+}

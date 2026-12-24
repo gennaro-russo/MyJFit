@@ -1,0 +1,23 @@
+@if (Hour is { } w)
+{
+    <span class="pf-wx" title="@WeatherText.Describe(w.Code)">
+        <Icon Name="@("w-" + WeatherText.Icon(w.Code))" Size="18" Class="pf-wx-icon" />
+        <span>@Fmt.Temp(w.Temp)</span>
+        @if (Math.Abs(w.Apparent - w.Temp) >= 2)
+        {
+            <span class="pf-muted">percepiti @Fmt.Temp(w.Apparent)</span>
+        }
+        @if ((w.PrecipProb ?? 0) >= 20)
+        {
+            <span class="pf-wx-rain"><Icon Name="drop" Size="14" />@w.PrecipProb%</span>
+        }
+        @if (w.Wind >= 20)
+        {
+            <span class="pf-muted"><Icon Name="wind" Size="14" />@Math.Round(w.Wind) km/h</span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public WeatherHour? Hour { get; set; }
+}

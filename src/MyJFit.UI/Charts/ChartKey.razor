@@ -1,0 +1,44 @@
+@* Legenda: piccoli campioni disegnati come nel grafico, uno per voce. *@
+<div class="pf-key">
+    @foreach (var (kind, label) in Items)
+    {
+        <span>
+            <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
+                @switch (kind)
+                {
+                    case "dot": <circle class="pf-point-s" cx="8" cy="5" r="4" /> break;
+                    case "hollow": <circle class="pf-hollow" cx="8" cy="5" r="3.5" /> break;
+                    case "line": <line class="pf-trend" x1="1" y1="5" x2="15" y2="5" /> break;
+                    case "hr": <line class="pf-hr" x1="1" y1="5" x2="15" y2="5" /> break;
+                    case "ink": <line class="pf-half" x1="2" y1="5" x2="14" y2="5" /> break;
+                    case "dots": <line class="pf-pace" x1="2" y1="5" x2="15" y2="5" /> break;
+                    case "dash": <line class="pf-ref" x1="0" y1="5" x2="16" y2="5" /> break;
+                    case "band": <rect class="pf-proj" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "nband": <rect class="pf-band" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "meal": <rect class="pf-dmeal" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "extra": <rect class="pf-dextra" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "bdef": <rect class="pf-bdef" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "bsur": <rect class="pf-bsur" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "weekend": <rect class="pf-weekend" x="0" y="0" width="16" height="10" rx="2" /> break;
+                    case "ring": <circle class="pf-spike" cx="8" cy="5" r="4" /> break;
+                    case "gap": <rect x="5" y="0" width="6" height="10" style="fill:var(--pf-chart-surface);stroke:var(--pf-chart-axis)" /> break;
+                    case "alert": <circle cx="8" cy="5" r="4" style="fill:var(--pf-status-warning-mark)" /> break;
+                    case "start": <circle class="pf-route-start" cx="8" cy="5" r="3.6" /> break;
+                    case "end": <circle class="pf-route-end" cx="8" cy="5" r="3.6" /> break;
+                    case "km": <circle class="pf-km" cx="8" cy="5" r="4.4" /> break;
+                    case "route": <line class="pf-route pf-rzx" x1="1" y1="5" x2="15" y2="5" style="stroke-width:3" /> break;
+                    default:
+                        if (kind.StartsWith("zone"))
+                        {
+                            <rect class="@($"pf-z{kind[4]}")" x="0" y="0" width="16" height="10" rx="2" />
+                        }
+                        break;
+                }
+            </svg>@label
+        </span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<(string kind, string label)> Items { get; set; } = Array.Empty<(string, string)>();
+}

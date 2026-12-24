@@ -1,0 +1,101 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+}
+<svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="@m.Aria">
+    @foreach (var t in m.Ticks)
+    {
+        <line class="@(t == 0 ? "pf-axis" : "pf-grid")" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(m.Y.Map(t)))" y2="@F2(Crisp(m.Y.Map(t)))" />
+        <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(m.Y.Map(t) + 4)" text-anchor="end">@Fmt.N(t)</text></g>
+    }
+    @foreach (var b in m.Bars)
+    {
+        @if (b.MealPath is { } mp)
+        {
+            <path class="pf-dmeal" d="@mp" />
+        }
+        @if (b.ExtraPath is { } ep)
+        {
+            <path class="pf-dextra" d="@ep" />
+        }
+    }
+    @if (m.AvgY is { } ay)
+    {
+        <line class="pf-ref" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(ay)" y2="@F2(ay)" />
+    }
+    @foreach (var b in m.Bars)
+    {
+        @if (b.Total > 0)
+        {
+            <g><text class="pf-tick-b pf-halo" x="@F2(b.Cx)" y="@F2(b.TopY - 5)" text-anchor="middle">@Fmt.N(b.Total)</text></g>
+        }
+        <g><text class="@(b.Date == Today ? "pf-tick-b" : "pf-tick")" x="@F2(b.Cx)" y="@F2(Y1 + 16)" text-anchor="middle">@b.Label</text></g>
+        <rect class="pf-hit" x="@F2(b.Cx - m.Slot / 2)" y="@F2(Y0)" width="@F2(m.Slot)" height="@F2(Y1 - Y0 + 22)"
+              @onclick="() => OnDay.InvokeAsync(b.Date)"><title>@Fmt.DayLong(b.Date): @(b.Total > 0 ? Fmt.N(b.Total) + " kcal" : "nessuna voce")</title></rect>
+    }
+</svg>
+<ChartKey Items="Key" />
+<p class="pf-chart-note">Tratteggio: media dei giorni registrati. Tocca un giorno per aprirlo.</p>
+
+@code {
+    /// <summary>I giorni da mostrare, dal più vecchio al più recente.</summary>
+    [Parameter, EditorRequired] public List<DiaryDayTotal> Days { get; set; } = new();
+    [Parameter] public DateOnly Today { get; set; }
+    /// <summary>Media dei giorni con qualcosa registrato (linea tratteggiata).</summary>
+    [Parameter] public double Average { get; set; }
+    [Parameter] public EventCallback<DateOnly> OnDay { get; set; }
+
+    const double W = 358, H = 196, Top = 22, Bottom = 24, Left = 40, Right = 6;
+    const double X0 = Left, X1 = W - Right, Y0 = Top, Y1 = H - Bottom;
+    static readonly (string, string)[] Key = { ("meal", "pasti"), ("extra", "extra"), ("dash", "media") };
+
+    sealed record Bar(DateOnly Date, string Label, double Cx, double Total, double TopY, string? MealPath, string? ExtraPath);
+    sealed record WeekModel(LinearScale Y, List<double> Ticks, List<Bar> Bars, double Slot, double? AvgY, string Aria);
+
+    WeekModel Model()
+    {
+        var max = Math.Max(Average, Days.Count == 0 ? 0 : Days.Max(d => d.Total.Kcal));
+        var step = NiceStep(Math.Max(max, 400), 4);
+        var top = Math.Ceiling(Math.Max(max, 400) * 1.06 / step) * step;
+        var y = new LinearScale(0, top, Y1, Y0);
+        var ticks = new List<double>();
+        for (var v = 0.0; v <= top + 1e-6; v += step) ticks.Add(v);
+        var slot = (X1 - X0) / Math.Max(1, Days.Count);
+        var bw = Math.Min(30, slot * 0.58);
+        var bars = new List<Bar>();
+        for (var i = 0; i < Days.Count; i++)
+        {
+            var d = Days[i];
+            var cx = X0 + slot * (i + 0.5);
+            var meals = d.Meals.Kcal;
+            var extra = d.Extra.Kcal;
+            var total = meals + extra;
+            string? mealPath = null, extraPath = null;
+            var yMeal = y.Map(meals);
+            if (meals > 0)
+                mealPath = extra > 0 ? RectPath(cx - bw / 2, yMeal, bw, Y1 - yMeal, 0) : RectPath(cx - bw / 2, yMeal, bw, Y1 - yMeal, 4);
+            if (extra > 0)
+            {
+                // 2 px di stacco tra pasti ed extra; l'estremità in alto è arrotondata.
+                var gap = meals > 0 ? 2 : 0;
+                var yTop = y.Map(total);
+                var bottom = yMeal - gap;
+                if (bottom - yTop > 0.5) extraPath = RectPath(cx - bw / 2, yTop, bw, bottom - yTop, 4);
+            }
+            var label = d.Date == Today ? "oggi" : d.Date.ToString("ddd d", Fmt.It);
+            bars.Add(new Bar(d.Date, label, cx, total, total > 0 ? y.Map(total) : Y1, mealPath, extraPath));
+        }
+        double? avgY = Average > 0 ? y.Map(Average) : null;
+        var aria = "Calorie degli ultimi 7 giorni: " + string.Join(", ", Days.Select(d => $"{Fmt.DayLong(d.Date)} {(d.Total.Kcal > 0 ? Fmt.N(d.Total.Kcal) + " kcal" : "niente")}"));
+        return new WeekModel(y, ticks, bars, slot, avgY, aria);
+    }
+
+    /// <summary>Rettangolo con gli angoli in alto arrotondati (r = 0: spigoli vivi), appoggiato in basso.</summary>
+    static string RectPath(double x, double y, double w, double h, double r)
+    {
+        r = Math.Min(r, Math.Min(w / 2, h));
+        if (r <= 0) return $"M{F2(x)},{F2(y + h)}V{F2(y)}H{F2(x + w)}V{F2(y + h)}Z";
+        return $"M{F2(x)},{F2(y + h)}V{F2(y + r)}Q{F2(x)},{F2(y)} {F2(x + r)},{F2(y)}H{F2(x + w - r)}Q{F2(x + w)},{F2(y)} {F2(x + w)},{F2(y + r)}V{F2(y + h)}Z";
+    }
+}

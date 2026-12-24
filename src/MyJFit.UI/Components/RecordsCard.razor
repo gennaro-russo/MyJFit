@@ -1,0 +1,38 @@
+@inherits PfComponent
+@using MyJFit.Core.Analysis
+
+@{
+    var s = S;
+    var recent = s.Records.Where(r => r.IsRecent(s.Today, 6)).OrderByDescending(r => r.Last).ToList();
+    // In cima solo quando c'è un record nuovo; altrimenti più in basso, con i record principali.
+    var show = s.Records.Count > 0 && (Top ? recent.Count > 0 : recent.Count == 0);
+    var shown = recent.Count > 0 ? recent.Take(3).ToList() : Highlights(s);
+}
+@if (show)
+{
+    <section class="pf-card @(recent.Count > 0 ? "pf-card-accent" : "")">
+        <div class="pf-card-head">
+            <h2 class="pf-rec-head"><Icon Name="trophy" Size="22" />@(recent.Count switch { 0 => "Record", 1 => "Nuovo record", _ => $"{recent.Count} nuovi record" })<InfoButton Topic="record" Label="record" /></h2>
+            <a class="pf-link" href="record">Tutti<Icon Name="chevron" Size="18" /></a>
+        </div>
+        <div class="pf-rec-list">
+            @foreach (var r in shown)
+            {
+                <RecordRow Record="r" Today="s.Today" Compact="true" Badge="@(recent.Count == 0)" />
+            }
+        </div>
+        @if (recent.Count > 3)
+        {
+            <a class="pf-link pf-small pf-gap-top" href="record">Altri @(recent.Count - 3) nella pagina dei record<Icon Name="chevron" Size="16" /></a>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>La scheda in cima alla schermata Oggi (solo con record nuovi) o più in basso (senza).</summary>
+    [Parameter] public bool Top { get; set; }
+
+    static List<PersonalRecord> Highlights(Snapshot s) =>
+        new[] { "peso-min", "corsa-km", "cammino-km", "corsa-5k", "passi-giorno" }
+            .Select(k => s.Record(k)).OfType<PersonalRecord>().Take(3).ToList();
+}

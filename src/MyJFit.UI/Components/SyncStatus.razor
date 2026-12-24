@@ -1,0 +1,36 @@
+@inherits PfComponent
+
+<div class="pf-sync @(State.Syncing ? "is-busy" : "")" role="status">
+    @if (State.Syncing)
+    {
+        <span class="pf-spinner" aria-hidden="true"></span>
+        <span>@(State.SyncStatus ?? "Aggiorno i dati…")</span>
+    }
+    else
+    {
+        <span class="pf-sync-text">@Text</span>
+        <button class="pf-link" @onclick="Sync" disabled="@(!State.Health.Available)"><Icon Name="refresh" Size="18" />Aggiorna dati</button>
+    }
+</div>
+@if (!State.Syncing && State.LastSyncResult is { Error: { } err })
+{
+    <p class="pf-callout pf-callout-warn">@err</p>
+}
+
+@code {
+    string Text
+    {
+        get
+        {
+            var last = State.Store.GetSyncState().LastSync;
+            if (last is null) return "Dati non ancora letti";
+            var now = State.Now;
+            var local = last.Value.ToLocalTime();
+            if (local.Date == now.Date) return $"Aggiornato alle {Fmt.Time(local)}";
+            if (local.Date == now.Date.AddDays(-1)) return $"Aggiornato ieri alle {Fmt.Time(local)}";
+            return $"Aggiornato {Fmt.Date(local).ToLowerInvariant()}";
+        }
+    }
+
+    Task Sync() => State.SyncAsync(force: true);
+}

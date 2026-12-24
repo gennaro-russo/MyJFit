@@ -1,0 +1,109 @@
+@inherits PfComponent
+
+@{
+    var i = Item;
+    var icon = i.Activity switch
+    {
+        Activity.LongRun => "run",
+        Activity.LunchWalk => "walk",
+        Activity.StrengthA or Activity.StrengthC or Activity.RainCircuit => "strength",
+        _ => "today",
+    };
+}
+<div class="pf-plan-item pf-status-@i.Status.ToString().ToLowerInvariant()">
+    <div class="pf-plan-icon"><Icon Name="@icon" /></div>
+    <div class="pf-plan-body">
+        <div class="pf-plan-title">
+            <strong>@i.Title</strong>
+            @if (i.Time is { } t && i.Activity != Activity.Rest)
+            {
+                <span class="pf-plan-time">@Fmt.Time(t)</span>
+            }
+        </div>
+        <p class="pf-plan-detail">@i.Detail</p>
+        @if (i.Weather is not null)
+        {
+            <WeatherInline Hour="i.Weather" />
+        }
+        @if (!Compact && i.Clothing is not null)
+        {
+            <p class="pf-plan-note"><Icon Name="shirt" Size="16" />@i.Clothing</p>
+        }
+        @foreach (var n in i.Notes.Take(Compact ? 1 : 3))
+        {
+            <p class="pf-plan-note"><Icon Name="info" Size="16" />@n</p>
+        }
+        @if (i.MovedFrom is { } from)
+        {
+            <p class="pf-plan-note pf-muted">Spostata da @Fmt.WeekdayLong(from).ToLowerInvariant()</p>
+        }
+        @switch (i.Status)
+        {
+            case PlanStatus.Done:
+                <span class="pf-plan-state good"><Icon Name="check" Size="16" />@(!i.AutoDone ? "Fatta" : i.Activity switch { Activity.StrengthA or Activity.StrengthC => "Fatta (dal registro di Forza)", Activity.LunchWalk or Activity.LongRun => "Fatta (registrata dalla band)", _ => "Fatta" })</span>
+                break;
+            case PlanStatus.Skipped:
+                <span class="pf-plan-state">Saltata</span>
+                break;
+            case PlanStatus.Moved:
+                <span class="pf-plan-state">Spostata a @(i.MovedTo is { } m ? Fmt.WeekdayLong(m).ToLowerInvariant() : "")</span>
+                break;
+        }
+        @if (i.Activity != Activity.Rest && !i.AutoDone)
+        {
+            <div class="pf-plan-actions">
+                @if (i.Status == PlanStatus.Planned)
+                {
+                    @if (i.Activity is Activity.StrengthA or Activity.StrengthC or Activity.RainCircuit)
+                    {
+                        <a class="pf-chip pf-chip-primary" href="@($"forza/{Code(i.Activity)}")"><Icon Name="play" Size="16" />Inizia</a>
+                    }
+                    <button class="pf-chip" @onclick="() => Mark(PlanStatus.Done)"><Icon Name="check" Size="16" />Fatta</button>
+                    <button class="pf-chip" @onclick="() => Mark(PlanStatus.Skipped)"><Icon Name="skip" Size="16" />Salta</button>
+                    @if (MoveTargets().Count > 0)
+                    {
+                        <button class="pf-chip" @onclick="() => _moving = !_moving"><Icon Name="move" Size="16" />Sposta</button>
+                    }
+                }
+                else
+                {
+                    <button class="pf-chip" @onclick="() => Mark(PlanStatus.Planned)">Annulla</button>
+                }
+            </div>
+            @if (_moving)
+            {
+                <div class="pf-plan-move">
+                    <span class="pf-muted">Sposta a:</span>
+                    @foreach (var d in MoveTargets())
+                    {
+                        <button class="pf-chip" @onclick="() => Move(d)">@Fmt.Weekday(d) @d.Day</button>
+                    }
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PlanItem Item { get; set; } = default!;
+    [Parameter] public bool Compact { get; set; }
+    bool _moving;
+
+    static string Code(Activity a) => a switch { Activity.StrengthA => "A", Activity.StrengthC => "C", _ => "P" };
+
+    List<DateOnly> MoveTargets()
+    {
+        var monday = WeightAnalysis.MondayOf(Item.Date);
+        return Enumerable.Range(0, 7).Select(k => monday.AddDays(k))
+            .Where(d => d != Item.Date && d >= State.Snapshot.Today)
+            .ToList();
+    }
+
+    void Mark(PlanStatus status) => State.MarkPlan(Item.Date, Item.Slot, status);
+
+    void Move(DateOnly to)
+    {
+        _moving = false;
+        State.MarkPlan(Item.Date, Item.Slot, PlanStatus.Moved, to);
+    }
+}

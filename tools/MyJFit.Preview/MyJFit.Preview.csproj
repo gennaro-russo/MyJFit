@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Anteprima nel browser delle schermate di MyJFit, con dati di esempio inventati: serve per gli screenshot. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MyJFit.Core\MyJFit.Core.csproj" />
+    <ProjectReference Include="..\..\src\MyJFit.UI\MyJFit.UI.csproj" />
+  </ItemGroup>
+
+</Project>

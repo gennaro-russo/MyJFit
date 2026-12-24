@@ -1,0 +1,8 @@
+@inject InfoState Info
+<button type="button" class="pf-info-btn" aria-label="@($"Come si calcola: {Label}")" title="Come si calcola"
+        @onclick="() => Info.Show(Topic)" @onclick:stopPropagation="true"><Icon Name="info" Size="18" /></button>
+
+@code {
+    [Parameter, EditorRequired] public string Topic { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+}

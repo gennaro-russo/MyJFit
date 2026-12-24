@@ -1,0 +1,192 @@
+@page "/diario/giorno/{Day}"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var date = SelectedDate(s.Today);
+    var foods = State.Store.FoodMap();
+    var dishes = State.Store.GetDishes();
+    var entries = State.Store.GetDiary(date, date);
+    var yesterday = State.Store.GetDiary(date.AddDays(-1), date.AddDays(-1));
+    var day = Nutrients.Zero;
+    var extra = Nutrients.Zero;
+    foreach (var e in entries)
+    {
+        var en = NutritionMath.Of(e, foods);
+        day += en;
+        if (e.IsExtra) extra += en;
+    }
+    var extraCount = entries.Count(e => e.IsExtra);
+}
+
+<PageHeader Title="@(date == s.Today ? "Oggi" : date == s.Today.AddDays(-1) ? "Ieri" : Fmt.DayLong(date))"
+            Subtitle="@(date >= s.Today.AddDays(-1) ? Fmt.DayLong(date) : $"Diario · {date.Year}")" Back="diario">
+    <Actions>
+        <InfoButton Topic="diario" Label="diario alimentare" />
+        <PdfShareButton Build="() => PdfReports.Diario7(State, SelectedDate(S.Today), S.Now)" Label="Condividi i 7 giorni fino a questo in PDF" />
+    </Actions>
+</PageHeader>
+
+<nav class="pf-daynav" aria-label="Giorni">
+    <a href="@DayHref(date.AddDays(-1))"><Icon Name="back" Size="18" />@ShortDay(date.AddDays(-1), s.Today)</a>
+    <a href="@DayHref(date.AddDays(1))" class="@(date < s.Today ? "" : "is-disabled")" aria-hidden="@(date < s.Today ? "false" : "true")"
+       tabindex="@(date < s.Today ? 0 : -1)">@ShortDay(date.AddDays(1), s.Today)<Icon Name="chevron" Size="18" /></a>
+</nav>
+
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>@(date == s.Today ? "Oggi" : "Giornata")</h2>
+        <span class="pf-muted">@entries.Count @(entries.Count == 1 ? "voce" : "voci")</span>
+    </div>
+    <MacroSummary N="day" Big="true" Bar="true" />
+    @if (extraCount > 0)
+    {
+        <p class="pf-extra-line"><strong>@Fmt.N(extra.Kcal) kcal di extra</strong> · @extraCount @(extraCount == 1 ? "voce" : "voci") fuori pasto o fuori programma</p>
+    }
+    @if (entries.Count > 0)
+    {
+        <div class="pf-meal-split">
+            @foreach (var meal in Diary.AllMeals)
+            {
+                var mt = Nutrients.Zero;
+                foreach (var e in entries.Where(x => x.Meal == meal)) mt += NutritionMath.Of(e, foods);
+                <div class="@(meal == Meal.Extra ? "is-extra" : "")"><span>@Diary.MealName(meal)</span><strong>@(mt.Kcal > 0 ? Fmt.N(mt.Kcal) : "—")</strong></div>
+            }
+        </div>
+    }
+</section>
+
+@foreach (var meal in Diary.Meals)
+{
+    var list = entries.Where(e => e.Meal == meal).ToList();
+    var mt = Nutrients.Zero;
+    foreach (var e in list) mt += NutritionMath.Of(e, foods);
+    var canCopy = list.Count == 0 && yesterday.Any(e => e.Meal == meal);
+    <section class="pf-card pf-meal">
+        <div class="pf-card-head">
+            <h2>@Diary.MealName(meal)</h2>
+            @if (list.Count > 0)
+            {
+                <span class="pf-meal-kcal">@Fmt.N(mt.Kcal) kcal</span>
+            }
+        </div>
+        @if (list.Count > 0)
+        {
+            <p class="pf-macro-line">P @Fmt.N(mt.Protein) g · C @Fmt.N(mt.Carbs) g · G @Fmt.N(mt.Fat) g</p>
+            @foreach (var e in list)
+            {
+                <DiaryEntryRow @key="e.Id" Entry="e" Foods="foods" Dishes="dishes" />
+            }
+        }
+        <div class="pf-meal-actions">
+            <button type="button" class="pf-chip" @onclick="() => OpenPicker(meal)"><Icon Name="plus" Size="16" />Aggiungi</button>
+            @if (canCopy)
+            {
+                <button type="button" class="pf-chip" @onclick="() => CopyYesterday(date, meal)"><Icon Name="copy" Size="16" />Come ieri</button>
+            }
+            @foreach (var d in dishes.Where(d => d.DefaultMeal == meal && list.All(x => x.DishId != d.Id)).Take(2))
+            {
+                <button type="button" class="pf-chip pf-chip-accent" @onclick="() => AddDish(date, meal, d)"><Icon Name="plus" Size="16" />@d.Name</button>
+            }
+        </div>
+    </section>
+}
+
+@{
+    var extras = entries.Where(e => e.Meal == Meal.Extra).OrderBy(e => e.Time ?? TimeOnly.MaxValue).ThenBy(e => e.Created).ToList();
+    var offPlan = entries.Where(e => e.OffPlan && e.Meal != Meal.Extra).ToList();
+    var xt = Nutrients.Zero;
+    foreach (var e in extras) xt += NutritionMath.Of(e, foods);
+}
+<section class="pf-card pf-meal pf-meal-extra">
+    <div class="pf-card-head">
+        <h2>Extra<InfoButton Topic="diario-extra" Label="extra" /></h2>
+        @if (extras.Count > 0)
+        {
+            <span class="pf-meal-kcal">@Fmt.N(xt.Kcal) kcal</span>
+        }
+    </div>
+    @if (extras.Count == 0 && offPlan.Count == 0)
+    {
+        <p class="pf-muted pf-small">Quello che mangi fuori pasto o fuori programma: uno spuntino in più, un dolce, un assaggio.</p>
+    }
+    @foreach (var e in extras)
+    {
+        <DiaryEntryRow @key="e.Id" Entry="e" Foods="foods" Dishes="dishes" />
+    }
+    @if (offPlan.Count > 0)
+    {
+        <div class="pf-offplan">
+            <span class="pf-muted pf-small">Segnati fuori programma nei pasti:</span>
+            @foreach (var e in offPlan)
+            {
+                <div><span>@e.Name<small>@Diary.MealName(e.Meal)</small></span><strong>@Fmt.N(NutritionMath.Of(e, foods).Kcal) kcal</strong></div>
+            }
+        </div>
+    }
+    <div class="pf-meal-actions">
+        <button type="button" class="pf-chip pf-chip-accent" @onclick="() => OpenPicker(Meal.Extra)"><Icon Name="plus" Size="16" />Aggiungi un extra</button>
+        @foreach (var d in dishes.Where(d => d.DefaultMeal == Meal.Extra).Take(3))
+        {
+            <button type="button" class="pf-chip" @onclick="() => AddDish(date, Meal.Extra, d)"><Icon Name="plus" Size="16" />@d.Name</button>
+        }
+    </div>
+</section>
+
+<section class="pf-card pf-diet-links">
+    <a class="pf-row-link" href="diario"><span>Tutti i giorni<small>grafico degli ultimi 7 giorni e totali di ogni giorno</small></span><Icon Name="chevron" /></a>
+    <a class="pf-row-link" href="diario/piatti"><span>I miei piatti<small>@dishes.Count salvati</small></span><Icon Name="chevron" /></a>
+    <a class="pf-row-link" href="diario/alimenti"><span>Alimenti<small>@foods.Values.Count(f => !f.Archived) con i valori per 100 g</small></span><Icon Name="chevron" /></a>
+</section>
+
+<FoodPicker Open="_pickerMeal is not null" Title="@(_pickerMeal == Meal.Extra ? "Aggiungi un extra" : $"Aggiungi a {Diary.MealName(_pickerMeal ?? Meal.Colazione).ToLowerInvariant()}")"
+            AllowQuick="true" OnQuick="x => AddQuick(date, x)"
+            OnDish="d => AddDish(date, _pickerMeal ?? Meal.Colazione, d)" OnFood="x => AddFood(date, x)" OnItems="x => AddItems(date, x)"
+            OnClose="() => _pickerMeal = null" />
+
+@code {
+    [Parameter] public string? Day { get; set; }
+    Meal? _pickerMeal;
+
+    DateOnly SelectedDate(DateOnly today)
+    {
+        if (Day is not null && DateOnly.TryParseExact(Day, "yyyy-MM-dd", out var d) && d <= today) return d;
+        return today;
+    }
+
+    static string DayHref(DateOnly d) => DiarioGiorni.DayHref(d);
+
+    static string ShortDay(DateOnly d, DateOnly today) =>
+        d == today ? "Oggi" : d == today.AddDays(-1) ? "Ieri" : d.ToString("ddd d MMM", Fmt.It);
+
+    void OpenPicker(Meal meal) => _pickerMeal = meal;
+
+    void AddDish(DateOnly date, Meal meal, Dish d)
+    {
+        _pickerMeal = null;
+        Diary.AddDish(State.Store, date, meal, d, State.Now);
+    }
+
+    void AddFood(DateOnly date, (Food food, Portion portion) x)
+    {
+        var meal = _pickerMeal ?? Meal.Colazione;
+        _pickerMeal = null;
+        Diary.AddFood(State.Store, date, meal, x.food, x.portion, State.Now);
+    }
+
+    void AddItems(DateOnly date, (string name, List<Portion> items) x)
+    {
+        var meal = _pickerMeal ?? Meal.Colazione;
+        _pickerMeal = null;
+        Diary.AddItems(State.Store, date, meal, x.name, x.items, State.Now);
+    }
+
+    void AddQuick(DateOnly date, (string name, QuickNutrients quick) x)
+    {
+        var meal = _pickerMeal ?? Meal.Extra;
+        _pickerMeal = null;
+        Diary.AddQuick(State.Store, date, meal, x.name, x.quick, State.Now);
+    }
+
+    void CopyYesterday(DateOnly date, Meal meal) => Diary.CopyMeal(State.Store, date.AddDays(-1), date, meal, State.Now);
+}

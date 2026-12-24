@@ -1,0 +1,279 @@
+@page "/"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var w = s.Weight;
+    var latest = w.Latest;
+    var todayWeight = latest is not null && latest.Date == s.Today ? latest : null;
+    var thisWeek = w.ThisWeek(s.Today);
+    var lastWeek = w.WeekBefore(s.Today);
+    var plan = s.TodayPlan;
+    var last = s.LastWorkout;
+}
+
+<PageHeader Title="Oggi" Subtitle="@Fmt.DayLong(s.Today)">
+    <Actions>
+        <PdfShareButton Build="() => PdfReports.StatoDiForma(State, S)" Label="Condividi lo stato di forma in PDF" />
+        <a class="pf-iconbtn" href="impostazioni" aria-label="Impostazioni"><Icon Name="gear" /></a>
+    </Actions>
+</PageHeader>
+
+<SyncStatus />
+
+<ConnectCard />
+
+@* Peso di oggi *@
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>Peso<InfoButton Topic="oggi-peso" Label="peso di oggi" /></h2>
+        <a class="pf-link" href="peso">Dettagli<Icon Name="chevron" Size="18" /></a>
+    </div>
+    <a class="pf-plain-link" href="peso">
+    @if (latest is null)
+    {
+        <p class="pf-empty">Nessuna pesata. Pesati domattina appena sveglio: la bilancia la manda a Health Connect.</p>
+    }
+    else
+    {
+        var trendNow = w.CurrentTrend;
+        var trendWeekAgo = w.TrendAt(s.Today.AddDays(-7));
+        double? week = trendNow is { } tn && trendWeekAgo is { } tw ? tn - tw : null;
+        <div class="pf-spark-tile">
+            <div class="pf-spark-main">
+                <span class="pf-tile-cap">@(todayWeight is not null ? "Stamattina" : "Ultima pesata") · @Fmt.Day(latest.Date).ToLowerInvariant()</span>
+                <span class="pf-big-num">@Fmt.Kg2(latest.Kg)<small> kg</small></span>
+            </div>
+            <div id="pdf-oggi-spark" style="display:contents"><WeightSparkline Report="w" Today="s.Today" /></div>
+            @if (trendNow is { } t)
+            {
+                <div class="pf-spark-foot">
+                    <span>Tendenza @Fmt.Kg(t) kg</span>
+                    @if (week is { } wk)
+                    {
+                        <text> · </text><span class="@(wk < -0.05 ? "pf-good-t" : "")">@Fmt.Delta(wk) kg in 7 giorni</span>
+                    }
+                </div>
+            }
+        </div>
+        <div class="pf-split">
+            <div>
+                <span class="pf-kv-label">Media settimana</span>
+                <span class="pf-kv-value">@(thisWeek is null ? "—" : Fmt.Kg2(thisWeek.Avg) + " kg")</span>
+                @if (thisWeek?.Delta is { } d)
+                {
+                    <span class="pf-kv-note @(d <= -0.05 ? "good" : d >= 0.05 ? "warn" : "")">@Fmt.Delta(d, 2) sulla scorsa</span>
+                }
+                else if (lastWeek is not null)
+                {
+                    <span class="pf-kv-note">scorsa: @Fmt.Kg2(lastWeek.Avg)</span>
+                }
+            </div>
+            <div>
+                <span class="pf-kv-label">Obiettivo</span>
+                <span class="pf-kv-value">@Fmt.Kg(w.GoalKg) kg</span>
+                <span class="pf-kv-note">entro il @w.GoalDate.ToString("d MMM", Fmt.It)</span>
+            </div>
+        </div>
+    }
+    </a>
+</section>
+
+@* Alimentazione di oggi *@
+@{
+    var dietFoods = State.Store.FoodMap();
+    var dietToday = State.Store.GetDiary(s.Today, s.Today);
+    var dietN = Nutrients.Zero;
+    var dietExtra = 0.0;
+    foreach (var de in dietToday)
+    {
+        var dn = NutritionMath.Of(de, dietFoods);
+        dietN += dn;
+        if (de.IsExtra) dietExtra += dn.Kcal;
+    }
+}
+<RecordsCard Top="true" />
+
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>Alimentazione</h2>
+        <a class="pf-link" href="@DiarioGiorni.DayHref(s.Today)">Diario<Icon Name="chevron" Size="18" /></a>
+    </div>
+    @if (dietToday.Count == 0)
+    {
+        <p class="pf-muted">Ancora niente nel diario di oggi.</p>
+    }
+    else
+    {
+        <div class="pf-oggi-diet">
+            <span class="pf-big-num">@Fmt.N(dietN.Kcal)<small> kcal</small></span>
+            <span class="pf-muted">P @Fmt.N(dietN.Protein) g · C @Fmt.N(dietN.Carbs) g · G @Fmt.N(dietN.Fat) g</span>
+        </div>
+        @if (dietExtra > 0)
+        {
+            <p class="pf-extra-line">di cui @Fmt.N(dietExtra) kcal di extra</p>
+        }
+    }
+</section>
+
+@* Bilancio energetico: ultimi 7 giorni *@
+@{
+    var bal = State.Balance;
+}
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>Bilancio energetico<InfoButton Topic="bilancio" Label="bilancio energetico" /></h2>
+        <span class="pf-muted">ultimi 7 giorni</span>
+    </div>
+    @if (bal.Used.Count == 0)
+    {
+        <p class="pf-muted">@bal.Missing</p>
+        @if (bal.Bmr is null)
+        {
+            <div class="pf-actions pf-actions-wrap">
+                <a class="pf-btn" href="bia/nuova"><Icon Name="plus" Size="20" />Aggiungi una BIA</a>
+                <a class="pf-btn" href="impostazioni#metabolismo">Altezza ed età</a>
+            </div>
+        }
+    }
+    else
+    {
+        <EnergyBalanceChart Report="bal" Today="s.Today" />
+        <div class="pf-tiles pf-gap-top">
+            <StatTile Label="Media" Value="@(bal.AvgBalance is { } ab ? Fmt.Signed(Math.Round(ab), "#,0") : "—")"
+                      Note="@($"kcal al giorno, su {bal.Used.Count} {(bal.Used.Count == 1 ? "giorno" : "giorni")}")" />
+            <StatTile Label="Dal bilancio" Value="@(bal.KgPerWeek is { } kw ? Fmt.Delta(kw, 2) : "—")" Note="kg a settimana" />
+            <StatTile Label="Dalla bilancia" Value="@(bal.ScaleKgPerWeek is { } sw ? Fmt.Delta(sw, 2) : "—")" Note="kg a settimana" />
+        </div>
+        @if (bal.Used.Count < EnergyBalance.MinDays)
+        {
+            <p class="pf-muted pf-small pf-gap-top">Per la media servono almeno @EnergyBalance.MinDays giorni completi (pranzo e cena nel diario): per ora @(bal.Used.Count == 1 ? "c'è 1 giorno" : $"ci sono {bal.Used.Count} giorni").</p>
+        }
+        @foreach (var note in bal.Notes)
+        {
+            <p class="pf-callout pf-callout-warn">@note</p>
+        }
+        <p class="pf-muted pf-small pf-gap-top">
+            @if (bal.Bmr is { } bmr)
+            {
+                <text>Metabolismo basale @Fmt.N(bmr.Kcal) kcal, @bmr.Label. </text>
+            }
+            @(BandSource(bal) is { } src ? $"Calorie attive: {src}." : "")
+        </p>
+    }
+</section>
+
+@* Programma di oggi *@
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>In programma<InfoButton Topic="piano" Label="piano" /></h2>
+        <a class="pf-link" href="piano">Settimana<Icon Name="chevron" Size="18" /></a>
+    </div>
+    @if (plan is null || plan.Items.Count == 0)
+    {
+        <p class="pf-empty">Niente in programma.</p>
+    }
+    else
+    {
+        @foreach (var item in plan.Items)
+        {
+            <PlanItemRow Item="item" Compact="false" />
+        }
+    }
+</section>
+
+@* Ultimo allenamento *@
+@if (last is not null)
+{
+    <a class="pf-card pf-card-link" href="@($"allenamenti/{Uri.EscapeDataString(last.Workout.Id)}")">
+        <div class="pf-card-head">
+            <h2>Ultimo allenamento</h2>
+            <Icon Name="chevron" Class="pf-chev" />
+        </div>
+        <WorkoutRow Stats="last" ShowDate="true" />
+    </a>
+}
+
+@* Settimana *@
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>Questa settimana<InfoButton Topic="settimana" Label="settimana" /></h2>
+        <span class="pf-muted">@Fmt.Week(s.ThisWeek.Monday)</span>
+    </div>
+    <div class="pf-week">
+        <div class="pf-week-item">
+            <span class="pf-kv-label">Camminate a pranzo</span>
+            <div class="pf-dots" aria-label="@($"{s.ThisWeek.LunchWalks} di {s.ThisWeek.LunchWalkTarget}")">
+                @for (var i = 0; i < s.ThisWeek.LunchWalkTarget; i++)
+                {
+                    <span class="pf-wdot @(i < s.ThisWeek.LunchWalks ? "on" : "")"></span>
+                }
+                <span class="pf-dots-text">@s.ThisWeek.LunchWalks di @s.ThisWeek.LunchWalkTarget</span>
+            </div>
+        </div>
+        <div class="pf-week-item">
+            <span class="pf-kv-label">Corsa lunga</span>
+            <span class="pf-kv-value">@(s.ThisWeek.LongRunDone ? "fatta" : "da fare")</span>
+        </div>
+        <div class="pf-week-item">
+            <span class="pf-kv-label">Forza</span>
+            <span class="pf-kv-value">@s.ThisWeek.StrengthSessions di 2</span>
+        </div>
+    </div>
+</section>
+
+<RecordsCard />
+
+@* Battito a riposo *@
+@if (s.RestingHr.Today is { } rhr)
+{
+    <section class="pf-card">
+        <div class="pf-card-head">
+            <h2>Battito a riposo<InfoButton Topic="riposo" Label="battito a riposo" /></h2>
+            @if (s.RestingHr.Alert)
+            {
+                <Badge Kind="warn" IconName="alert">alto</Badge>
+            }
+        </div>
+        <div class="pf-split">
+            <div>
+                <span class="pf-kv-value pf-big">@Math.Round(rhr)<small>bpm</small></span>
+                @if (s.RestingHr.Delta is { } dd)
+                {
+                    <span class="pf-kv-note @(s.RestingHr.Alert ? "warn" : "")">@Fmt.Delta(dd, 0) sulla media di 14 giorni (@Math.Round(s.RestingHr.Average14 ?? 0))</span>
+                }
+            </div>
+        </div>
+        <div id="pdf-oggi-rhr"><RestingHrChart Status="s.RestingHr" Today="s.Today" /></div>
+    </section>
+}
+
+@* Consigli *@
+@if (s.Tips.Count > 0)
+{
+    <section class="pf-card">
+        <div class="pf-card-head"><h2>Consigli<InfoButton Topic="consigli" Label="consigli" /></h2></div>
+        <ul class="pf-tips">
+            @foreach (var t in s.Tips)
+            {
+                <li class="pf-tip pf-tip-@t.Kind.ToString().ToLowerInvariant()">
+                    <Icon Name="@(t.Kind switch { TipKind.Good => "good", TipKind.Warning => "alert", _ => "info" })" Size="20" />
+                    <div>
+                        <strong>@t.Title</strong>
+                        <p>@t.Text</p>
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    /// <summary>App che ha scritto le calorie attive negli ultimi giorni (per dire da dove arrivano).</summary>
+    string? BandSource(BalanceReport bal)
+    {
+        var src = S.Days.Where(d => d.Date >= S.Today.AddDays(-7) && d.ActiveSource is not null).Select(d => d.ActiveSource!).Distinct().ToList();
+        if (src.Count > 0) return string.Join(", ", src);
+        return bal.Days.Any(d => d.FromTotal) ? "calorie totali della band" : null;
+    }
+}

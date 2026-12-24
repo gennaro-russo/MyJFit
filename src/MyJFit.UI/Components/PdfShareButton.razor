@@ -1,0 +1,41 @@
+@using MyJFit.UI.Pdf
+@inject IJSRuntime JS
+@inject AppState State
+
+<button type="button" class="pf-iconbtn" @onclick="ShareAsync" disabled="@_busy" aria-label="@Label" title="@Label">
+    @if (_busy)
+    {
+        <span class="pf-spin" aria-hidden="true"></span>
+    }
+    else
+    {
+        <Icon Name="share" />
+    }
+</button>
+
+@code {
+    /// <summary>Prepara il contenuto del PDF quando si tocca il pulsante (con i dati e i grafici di quel momento).</summary>
+    [Parameter, EditorRequired] public Func<PdfDoc> Build { get; set; } = default!;
+    [Parameter] public string Label { get; set; } = "Condividi in PDF";
+
+    bool _busy;
+
+    async Task ShareAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await Task.Yield();
+            await PdfShare.ShareAsync(JS, State, Build());
+        }
+        catch (Exception ex)
+        {
+            State.ShowNotice("PDF non creato: " + PdfShare.Explain(ex));
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

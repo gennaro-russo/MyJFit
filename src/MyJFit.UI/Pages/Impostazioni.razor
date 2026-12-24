@@ -1,0 +1,336 @@
+@page "/impostazioni"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var sync = State.Store.GetSyncState();
+}
+
+<PageHeader Title="Impostazioni" Back="" />
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Health Connect<InfoButton Topic="dati" Label="da dove arrivano i dati" /></h2></div>
+    <dl class="pf-dl">
+        <div><dt>Stato</dt><dd>@State.Health.AvailabilityText</dd></div>
+        <div><dt>Permessi</dt><dd>@(_perms is { } p ? $"{p.granted} di {p.requested}" : "…")</dd></div>
+        <div><dt>Ultimo aggiornamento</dt><dd>@(sync.LastSync is { } l ? Fmt.DateTime(l) : "mai")</dd></div>
+        <div><dt>Dati passati</dt><dd>@(sync.HistoryGranted ? "consentiti" : "ultimi 30 giorni")</dd></div>
+        <div><dt>In archivio</dt><dd>@s.Counts.weighIns pesate · @s.Counts.workouts allenamenti@(s.Hidden.Count > 0 ? $" ({s.Hidden.Count} {(s.Hidden.Count == 1 ? "nascosto" : "nascosti")})" : "")</dd></div>
+    </dl>
+    @if (sync.LastError is { } err)
+    {
+        <p class="pf-callout pf-callout-warn">@err</p>
+    }
+    <div class="pf-actions pf-actions-wrap">
+        <button class="pf-btn pf-btn-primary" @onclick="() => State.SyncAsync(force: true)" disabled="@(State.Syncing || !State.Health.Available)">
+            <Icon Name="refresh" Size="20" />@(State.Syncing ? "Aggiorno…" : "Aggiorna dati")
+        </button>
+        <button class="pf-btn" @onclick="RequestPermissions" disabled="@(!State.Health.Available)">Permessi</button>
+        <button class="pf-btn pf-btn-ghost" @onclick="State.Health.OpenSettings" disabled="@(!State.Health.Available)">Apri Health Connect</button>
+    </div>
+    <button class="pf-link pf-small" @onclick="ReadAll" disabled="@State.Syncing">Rileggi tutto da capo</button>
+</section>
+
+@{
+    var routeWorkouts = State.RouteWorkouts();
+    int Count(RouteStatus st) => routeWorkouts.Count(w => w.RouteStatus == st);
+    var sources = routeWorkouts.GroupBy(w => Origins.Name(w.Source)).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
+    var waiting = Count(RouteStatus.NeedsConsent);
+}
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Percorsi GPS<InfoButton Topic="percorso" Label="percorsi" /></h2></div>
+    <dl class="pf-dl">
+        <div><dt>Consenso percorsi</dt><dd class="@(_routesOk == false && waiting > 0 ? "warn" : "")">@(_routesOk switch { true => "tutti consentiti", false => "uno per volta", _ => "…" })</dd></div>
+        <div><dt>Corse e camminate</dt><dd>@routeWorkouts.Count negli ultimi 75 giorni</dd></div>
+        <div><dt>Con percorso</dt><dd>@Count(RouteStatus.Available)</dd></div>
+        <div><dt>Senza GPS</dt><dd>@Count(RouteStatus.None)</dd></div>
+        <div><dt>Da consentire</dt><dd>@waiting</dd></div>
+        <div><dt>Da controllare</dt><dd>@Count(RouteStatus.Unknown)</dd></div>
+        <div><dt>Registrati da</dt><dd>@(routeWorkouts.Count == 0 ? "—" : string.Join(" · ", sources))</dd></div>
+        <div><dt>Ultimo controllo</dt><dd>@(sync.RouteCheckAt is { } rc ? Fmt.DateTime(rc) : "mai")</dd></div>
+    </dl>
+    @if (sync.RouteSummary is { } rs)
+    {
+        <p class="pf-muted pf-small">@rs</p>
+    }
+    @if (sync.RouteError is { } re)
+    {
+        <p class="pf-callout pf-callout-warn">Ultimo errore: @re</p>
+    }
+    @if (_routeMsg is not null)
+    {
+        <p class="pf-callout pf-callout-info">@_routeMsg</p>
+    }
+    <div class="pf-actions pf-actions-wrap">
+        @if (waiting > 0)
+        {
+            <button class="pf-btn pf-btn-primary" @onclick="AllowRoutes" disabled="@(_routesBusy || !State.Health.Available)">
+                <Icon Name="map" Size="20" />@(_routesBusy ? "Attendo Health Connect…" : "Consenti i percorsi")
+            </button>
+        }
+        <button class="pf-btn @(waiting > 0 ? "" : "pf-btn-primary")" @onclick="RecheckRoutes" disabled="@(State.Syncing || _routesBusy || !State.Health.Available)">
+            <Icon Name="refresh" Size="20" />@(State.Syncing ? "Controllo…" : "Ricontrolla i percorsi")
+        </button>
+    </div>
+    <p class="pf-muted pf-small pf-gap-top">Il percorso c'è solo per gli allenamenti registrati con il GPS del telefono (per esempio avviati in Mi Fitness). Health Connect non lascia chiedere il permesso dei percorsi insieme agli altri: tocca «Consenti i percorsi» (o «Mostra il percorso» in un allenamento) e nella finestra scegli di consentire tutti i percorsi. Da quel momento arrivano da soli. Si cambia anche da «Apri Health Connect», nei permessi di MyJFit.</p>
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Obiettivo e parametri<InfoButton Topic="parametri" Label="parametri" /></h2></div>
+    <div class="pf-form">
+        <label>
+            <span>Peso obiettivo (kg)</span>
+            <input type="number" step="0.5" min="40" max="150" @bind="_goalKg" @bind:after="Save" />
+        </label>
+        <label>
+            <span>Entro il</span>
+            <input type="date" @bind="_goalDate" @bind:after="Save" />
+        </label>
+        <label>
+            <span>Battito a riposo</span>
+            <input type="number" min="35" max="100" @bind="_rest" @bind:after="Save" />
+        </label>
+        <label>
+            <span>Battito massimo</span>
+            <input type="number" min="140" max="220" @bind="_max" @bind:after="Save" />
+        </label>
+    </div>
+    <div class="pf-zones-table">
+        <div>
+            <span class="pf-kv-label">Zone Karvonen</span>
+            @{ var z = s.Profile.ZoneThresholds; }
+            <p>Z1 @z[0]–@(z[1] - 1) · Z2 @z[1]–@(z[2] - 1) · Z3 @z[2]–@(z[3] - 1) · Z4 @z[3]–@(z[4] - 1) · Z5 da @z[4]</p>
+        </div>
+        <div>
+            <span class="pf-kv-label">Fasce di Mi Fitness</span>
+            @{ var b = s.Profile.BandThresholds; }
+            <p>Leggera sotto @b[0] · Intensiva @b[0]–@(b[1] - 1) · Aerobica @b[1]–@(b[2] - 1) · Anaerobica @b[2]–@(b[3] - 1) · VO2max da @b[3]</p>
+        </div>
+        <p class="pf-muted">Corsa lunga: media sotto @s.Profile.LongRunAvgLimit e al massimo @s.Profile.LongRunMinutesAboveLimit minuti sopra @s.Profile.AnaerobicFrom.</p>
+    </div>
+</section>
+
+<section class="pf-card" id="metabolismo">
+    <div class="pf-card-head"><h2>Metabolismo basale<InfoButton Topic="bilancio" Label="bilancio energetico" /></h2></div>
+    @if (s.Bmr is { } bmr)
+    {
+        <p><strong>@Fmt.N(bmr.Kcal) kcal al giorno</strong>, @bmr.Label.</p>
+    }
+    else
+    {
+        <p class="pf-muted">Serve per il bilancio energetico. Il valore migliore è quello della BIA (Peso › Composizione corporea); in alternativa si stima da peso, altezza, età e sesso.</p>
+    }
+    <p class="pf-muted pf-small pf-gap-top">Altezza, anno di nascita e sesso servono solo alla stima con la formula di Mifflin-St Jeor, usata quando non c'è una BIA né un valore dell'app della bilancia.</p>
+    <div class="pf-form pf-gap-top">
+        <label>
+            <span>Altezza (cm)</span>
+            <input type="number" min="120" max="230" step="1" @bind="_height" @bind:after="SaveBody" />
+        </label>
+        <label>
+            <span>Anno di nascita</span>
+            <input type="number" min="1920" max="@(s.Today.Year - 10)" step="1" @bind="_birthYear" @bind:after="SaveBody" />
+        </label>
+        <label>
+            <span>Sesso</span>
+            <select @bind="_sex" @bind:after="SaveBody">
+                <option value="">—</option>
+                <option value="M">Uomo</option>
+                <option value="F">Donna</option>
+            </select>
+        </label>
+    </div>
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Aggiornamenti<InfoButton Topic="aggiornamenti" Label="aggiornamenti" /></h2></div>
+    <dl class="pf-dl">
+        <div><dt>Versione</dt><dd>@State.Updates.Version (build @State.Updates.Build)</dd></div>
+    </dl>
+    @if (State.UpdateMessage is { } m && !State.UpdateSheetOpen)
+    {
+        <p class="pf-callout pf-callout-info">@m</p>
+    }
+    <div class="pf-actions">
+        <button class="pf-btn" @onclick="CheckUpdates" disabled="@_checking"><Icon Name="download" Size="20" />@(_checking ? "Controllo…" : "Controlla aggiornamenti")</button>
+    </div>
+    @if (State.PendingUpdate is { } u && !State.UpdateSheetOpen)
+    {
+        <button class="pf-link" @onclick="() => State.UpdateSheetOpen = true">Installa la versione @u.Version</button>
+    }
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Dati e backup</h2></div>
+    <p class="pf-muted">Tutto resta sul telefono. Il <strong>backup completo</strong> mette in un file diario, piatti, BIA, note, registro della forza, impostazioni e percorsi: salvalo per esempio su Drive e, se cambi telefono o reinstalli l'app, lo rimetti con «Ripristina». L'<strong>esportazione</strong> è un file leggibile (JSON) con pesate, allenamenti, diario e BIA.</p>
+    @if (_dataMsg is not null)
+    {
+        <p class="pf-callout pf-callout-info">@_dataMsg</p>
+    }
+    @if (_confirmRestore)
+    {
+        <p class="pf-callout pf-callout-warn">Il ripristino sostituisce tutti i dati dell'app con quelli del backup che scegli. Continuo?</p>
+        <div class="pf-actions">
+            <button class="pf-btn pf-btn-ghost" @onclick="() => _confirmRestore = false">Annulla</button>
+            <button class="pf-btn pf-btn-primary" @onclick="Restore">Sì, scegli il backup</button>
+        </div>
+    }
+    else
+    {
+        <div class="pf-actions pf-actions-wrap">
+            <button class="pf-btn pf-btn-primary" @onclick="Backup" disabled="@_dataBusy"><Icon Name="share" Size="20" />Backup completo</button>
+            <button class="pf-btn" @onclick="() => { _dataMsg = null; _confirmRestore = true; }" disabled="@(_dataBusy || State.Syncing)">Ripristina</button>
+            <button class="pf-btn pf-btn-ghost" @onclick="Export" disabled="@_dataBusy">Esporta (JSON)</button>
+        </div>
+    }
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Informazioni</h2></div>
+    <p class="pf-muted">
+        MyJFit legge da Health Connect quello che scrivono Mi Fitness (Xiaomi Smart Band 10) e INSMART Health (bilancia) e non vi scrive nulla.
+        Il diario conta calorie e macronutrienti solo di quello che segni tu; i consigli si basano su peso, battito e allenamenti.
+        Previsioni del tempo: Open-Meteo.com (CC BY 4.0). Mappe: © OpenStreetMap contributors. Valori degli alimenti: Open Food Facts (ODbL).
+        PDF: jsPDF e svg2pdf.js (MIT), font Roboto (SIL OFL 1.1).
+    </p>
+</section>
+
+@code {
+    (int granted, int requested)? _perms;
+    bool? _routesOk;
+    string? _routeMsg;
+    bool _routesBusy;
+    string? _dataMsg;
+    bool _dataBusy;
+    bool _confirmRestore;
+    double _goalKg;
+    DateOnly _goalDate;
+    int _rest, _max;
+    bool _checking;
+    double? _height;
+    int? _birthYear;
+    string _sex = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var p = S.Profile;
+        _goalKg = p.GoalKg;
+        _goalDate = p.GoalDate;
+        _rest = p.RestingHr;
+        _max = p.MaxHr;
+        _height = p.HeightCm;
+        _birthYear = p.BirthYear;
+        _sex = p.Sex ?? "";
+        if (State.Health.Available)
+        {
+            _perms = await State.Health.PermissionsAsync();
+            _routesOk = await State.Health.RoutesPermissionAsync();
+        }
+    }
+
+    async Task RecheckRoutes()
+    {
+        _routeMsg = null;
+        _routeMsg = await State.RecheckRoutesAsync();
+        _routesOk = await State.Health.RoutesPermissionAsync();
+    }
+
+    async Task AllowRoutes()
+    {
+        _routesBusy = true;
+        _routeMsg = null;
+        try
+        {
+            _routeMsg = await State.AllowRoutesAsync()
+                ?? "Percorso letto. Se nella finestra non hai scelto di consentirli tutti, Health Connect lo chiederà per ognuno.";
+            _routesOk = await State.Health.RoutesPermissionAsync();
+        }
+        finally { _routesBusy = false; }
+    }
+
+    async Task Backup()
+    {
+        _dataBusy = true;
+        _dataMsg = null;
+        try { await State.BackupAsync(); }
+        catch (Exception ex) { _dataMsg = "Backup non riuscito: " + ex.Message; }
+        finally { _dataBusy = false; }
+    }
+
+    async Task Restore()
+    {
+        _confirmRestore = false;
+        _dataBusy = true;
+        _dataMsg = null;
+        try { _dataMsg = await State.RestoreAsync(); }
+        catch (Exception ex) { _dataMsg = "Ripristino non riuscito: " + ex.Message; }
+        finally { _dataBusy = false; }
+        if (_dataMsg?.StartsWith("Backup ripristinato") == true) OnRestored();
+    }
+
+    /// <summary>Dopo un ripristino i parametri del modulo vengono dal backup.</summary>
+    void OnRestored()
+    {
+        var p = State.Store.GetProfile();
+        _goalKg = p.GoalKg;
+        _goalDate = p.GoalDate;
+        _rest = p.RestingHr;
+        _max = p.MaxHr;
+        _height = p.HeightCm;
+        _birthYear = p.BirthYear;
+        _sex = p.Sex ?? "";
+    }
+
+    void SaveBody()
+    {
+        var p = State.Store.GetProfile();
+        p.HeightCm = _height is { } h && h >= 120 && h <= 230 ? Math.Round(h) : null;
+        p.BirthYear = _birthYear is { } y && y >= 1920 && y <= State.Now.Year - 10 ? y : null;
+        p.Sex = _sex is "M" or "F" ? _sex : null;
+        State.SaveProfile(p);
+    }
+
+    void Save()
+    {
+        var p = State.Store.GetProfile();
+        p.GoalKg = Math.Clamp(_goalKg, 40, 150);
+        p.GoalDate = _goalDate;
+        p.RestingHr = Math.Clamp(_rest, 35, 100);
+        p.MaxHr = Math.Clamp(_max, 140, 220);
+        State.SaveProfile(p);
+    }
+
+    async Task RequestPermissions()
+    {
+        try
+        {
+            await State.Health.RequestPermissionsAsync();
+            _perms = await State.Health.PermissionsAsync();
+            _routesOk = await State.Health.RoutesPermissionAsync();
+        }
+        catch (Exception ex) { _routeMsg = "Richiesta dei permessi non riuscita: " + ex.Message; }
+    }
+
+    async Task ReadAll()
+    {
+        var st = State.Store.GetSyncState();
+        st.LastSync = null;
+        State.Store.SaveSyncState(st);
+        await State.SyncAsync(force: true);
+    }
+
+    async Task CheckUpdates()
+    {
+        _checking = true;
+        try { await State.CheckUpdatesAsync(manual: true); }
+        finally { _checking = false; }
+    }
+
+    async Task Export()
+    {
+        var path = Path.Combine(State.Platform.CacheDirectory, $"myjfit-{State.Now:yyyyMMdd-HHmm}.json");
+        await File.WriteAllTextAsync(path, Export_Json());
+        await State.Platform.ShareFileAsync(path, "application/json", "Dati MyJFit");
+    }
+
+    string Export_Json() => DataExport.ToJson(State.Store);
+}

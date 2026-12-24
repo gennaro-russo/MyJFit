@@ -1,0 +1,12 @@
+@* Riga di un doppione (o di un allenamento nascosto): orario, quanto e chi l'ha scritto, con il link alla sua scheda. *@
+<a class="pf-dup-row" href="@($"allenamenti/{Uri.EscapeDataString(Workout.Id)}")">
+    <span>
+        @WorkoutText.Kind(Workout) @WorkoutText.Span(Workout)
+        <small>@WorkoutText.Size(Workout) · da @WorkoutText.By(Workout)</small>
+    </span>
+    <Icon Name="chevron" Class="pf-chev" />
+</a>
+
+@code {
+    [Parameter, EditorRequired] public Workout Workout { get; set; } = default!;
+}

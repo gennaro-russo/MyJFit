@@ -1,0 +1,394 @@
+# Righe OCR di un referto BioSmart (Gsalus Platform) di 4 pagine: pagina, sinistra, alto, destra, basso, testo.
+# Dati di prova: nome, data e valori inventati, impaginazione del referto vero.
+1	299	132	302	135	.
+1	1347	120	1488	138	www.eupraxia.it
+1	251	138	338	156	series
+1	52	51	372	162	BioSmart |
+1	1244	55	1595	115	gsalus ” platform
+1	53	181	146	211	MARIO
+1	549	186	602	201	Sesso
+1	747	186	786	201	Data
+1	54	209	116	240	ROSSI
+1	350	214	416	230	45 anni
+1	549	214	565	230	M
+1	746	214	853	231	14/10/2025
+1	54	310	457	339	Analisi Composizione Corporea
+1	56	373	1592	394	L'analisi Bioimpedenziometrica (BIA) è un esame di tipo bioelettrico rapido e non invasivo, necessario per conoscere la composizione corporea di un soggetto nelle sue
+1	56	403	1592	423	masse e componenti fondamentali e poterne monitorare le variazioni fisiologiche o patologiche, unitamente ai comportamenti metabolici.Il dato BIA risulta pertanto
+1	55	431	643	447	fondamentale nell ‘analisi nutrizionale e salutistica di un individuo.
+1	56	486	507	510	Misure rilevate e dati antropometrici generali
+1	57	545	223	572	Peso: 84,2 Kg
+1	582	545	720	566	Vita: 92 cm
+1	1111	540	1347	572	BMI: 26,575 Kg/m²
+1	55	573	252	595	Altezza: 178 cm
+1	584	573	762	595	Fianchi: 101 cm
+1	1110	574	1257	601	Sovrappeso
+1	56	602	376	624	Stile Alimentare: Onnivoro
+1	584	602	706	625	Polso: n/d
+1	1111	602	1547	624	Intervallo accettabile in base all'età:
+1	55	631	419	652	Stile di vita: Tendenzialmente
+1	1110	627	1386	658	min 21 max 26 Kg/m²
+1	55	659	190	681	Sedentario
+1	54	717	473	741	WHR - Morfometria e Biotipo Tendenziale
+1	56	778	1196	799	Il WHR (acronimo di "Waist to Hip Ratio’) è l'indice che misura il rapporto tra vita e fianchi. Si tratta di un predittore di possibili
+1	1241	781	1293	797	Biotipo
+1	56	807	732	827	problemi cardiovascolari collegati alla obesità, sia in uomini che nelle donne.
+1	57	850	536	872	Rischio statistico in base all'età: Basso
+1	1269	1072	1565	1088	Morfometria tendenziale: Ginoide
+1	1242	1100	1591	1121	Evoluzione morfometrica (a pera) con
+1	1240	1130	1591	1150	tendenza all'accumulo di adiposità
+1	1241	1160	1286	1174	sotto
+1	1322	1159	1427	1174	addominale:
+1	1467	1163	1504	1174	area
+1	1541	1160	1592	1174	sotto-
+1	1241	1187	1591	1205	ombelicale, anche, natiche, cosce.
+1	1242	1216	1587	1236	Fattore di rischio tendenziale possibile:
+1	1241	1245	1592	1263	disturbi osteo-articolari, vascolari e
+1	1241	1273	1358	1289	veno-linfatici.
+1	54	1328	407	1352	Valutazione energetico-metabolica
+1	56	1386	962	1412	BMR ‘Basal Metabolic Rate" (Kcal/day). Intervallo stimato di riferimento tra 1.702 e 1.722 Kcal
+1	56	1437	1592	1458	Per Metabolismo Basale si intende convenzionalmente la quantità di energia (Kcal/giorno) consumata da un individuo che si trovi in condizioni di massimo riposo fisico e
+1	56	1467	1591	1487	mentale, in una stanza a temperatura confortevole ed a digiuno da circa 12 ore. Nella moderna accezione il Metabolismo Basale va espresso in un intervallo di
+1	56	1495	1591	1515	presumibilità più che in valore assoluto, in quanto il dato numerico viene influenzato da diverse condizioni: temperatura, stato di riposo-attività nelle ore precedenti,
+1	56	1524	1065	1544	rilassamento o stato di eccitazione fisica e mentale, stato di digiuno-sazietà, terapie farmacologiche seguite, ecc.
+1	56	1570	337	1590	BMI - Indice di massa corporea
+1	55	1590	266	1623	26.575 (V.N. 18% - 26%)
+1	55	1690	474	1712	Fabbisogno energetico basale di riferimento
+1	1052	1730	1154	1743	Attività Fisica
+1	57	1742	914	1771	Harris-Benedict (normali,normopeso,leggero sovrappeso): 1.802 Kcal
+1	57	1767	656	1804	Mifflin (muscolosi,sovrappeso, obesi): 1.741 Kcal
+1	1094	1795	1096	1798	:
+1	56	1799	651	1829	Owen (muscolosi,sovrappeso,obesi): 1.770 Kcal
+1	997	1795	1096	1812	Termogenesi
+1	1172	1733	1237	1842	c
+1	1344	1934	1495	1948	Metabolismo basale
+1	720	2123	750	2149	Tel.
+1	1307	2130	1552	2145	© Gsalus Platform © Eupraxia s.r.l.
+1	721	2156	761	2171	Mail:
+1	94	2221	99	2223	-
+1	721	2213	970	2232	Data di stampa: 14/10/2025
+2	299	132	302	135	.
+2	1347	120	1488	138	www.eupraxia.it
+2	251	138	338	156	series
+2	52	51	372	162	BioSmart |
+2	1244	55	1595	115	gsalus ” platform
+2	53	181	146	211	MARIO
+2	549	186	602	201	Sesso
+2	747	186	786	201	Data
+2	54	209	116	240	ROSSI
+2	350	214	416	230	45 anni
+2	549	214	565	230	M
+2	746	214	853	231	14/10/2025
+2	57	278	799	305	Livelli energetici medi riferibili a LAF - stile di vita: 2.230 Kcal
+2	56	365	470	384	Determinazione dello stato di idratazione
+2	55	421	470	442	TBW - Acqua totale (V.N. 50% - 65%)
+2	1236	422	1385	473	Stato atezene
+2	55	454	186	474	47,320 L (56%)
+2	1394	465	1402	476	0
+2	466	478	483	490	30
+2	560	479	578	490	40
+2	665	478	682	490	50
+2	769	478	787	490	60
+2	875	479	892	490	70
+2	979	479	996	490	80
+2	1073	479	1091	490	90
+2	1335	465	1452	485	502070
+2	1256	519	1266	528	S
+2	1520	518	1531	528	%
+2	56	532	403	553	ECW - Acqua extracellulare (V.N. 46% -
+2	1248	526	1259	537	?
+2	1528	526	1538	536	o
+2	55	561	98	582	49%)
+2	885	543	920	577	al
+2	1341	549	1444	566	Acqua totale
+2	86	571	92	578	Ò
+2	55	590	234	611	21,770 L (46% TBW)
+2	466	586	483	598	20
+2	534	586	551	598	25
+2	613	586	630	598	30
+2	691	586	708	598	35
+2	769	586	787	598	40
+2	848	586	865	598	45
+2	927	586	944	598	50
+2	1006	586	1022	598	55
+2	1073	586	1091	598	60
+2	56	640	392	661	ICW - Acqua intracellulare (V.N. 51% -
+2	56	668	98	690	54%)
+2	55	698	234	718	25,550 L (54% TBW)
+2	465	694	483	705	40
+2	534	694	551	705	45
+2	613	694	630	705	50
+2	692	694	708	705	55
+2	769	694	787	705	60
+2	848	693	865	705	65
+2	927	694	944	705	70
+2	1005	694	1022	705	75
+2	1074	694	1091	705	80
+2	56	737	1195	757	Progressiva ipo-idratazione con possibile alterazione del ritmo circadiano del cortisolo ed innesco di processi infiammatori di
+2	56	766	165	785	basso grado.
+2	57	790	1047	819	Fabbisogno medio giornaliero stimato di acqua (in condizioni fisiologiche): 2,4 L
+2	56	878	316	897	Distribuzione delle masse
+2	56	938	406	959	FFM - Massa Magra (V.N. 77.9% - 82%)
+2	596	943	1459	988	——————————__1È1ÈÌ@|1_1 GO
+2	56	967	200	988	64,830 Kg (77%)
+2	598	992	615	1003	20
+2	695	992	713	1004	30
+2	802	992	820	1004	40
+2	911	992	928	1004	50
+2	1018	992	1036	1003	60
+2	1126	992	1144	1003	70
+2	1234	992	1251	1004	80
+2	1341	992	1359	1004	90
+2	1430	992	1456	1003	100
+2	56	1035	1591	1055	Rappresenta il compartimento contenente tutto ciò che non è grasso corporeo: comprende lo scheletro, circa il 73% dei fluidi corporei, muscoli, pelle ed organi quindi in
+2	55	1063	800	1084	essa confluiscono proteine, glicogeno, massa minerale (ossea) e soprattutto acqua.
+2	56	1109	412	1130	FM - Massa Grassa (V.N. 18% - 21.99%)
+2	596	1105	1459	1157	_— Ill
+2	56	1138	200	1159	19,370 Kg (23%)
+2	597	1163	605	1174	0
+2	712	1163	728	1174	10
+2	834	1162	851	1174	20
+2	957	1162	974	1174	30
+2	1079	1163	1097	1174	40
+2	1203	1162	1220	1174	50
+2	1326	1162	1344	1174	60
+2	1439	1163	1457	1174	70
+2	56	1206	1592	1226	Rappresenta la totalità dei lipidi presenti nel corpo. Espressa in Kg ed in percentuale rispetto alla massa corporea totale, è costituita da due componenti: il grasso primario
+2	55	1235	265	1254	ed il grasso di deposito.
+2	56	1280	422	1300	MM - Massa Muscolare (V.N. 30% - 45%)
+2	55	1308	200	1329	33,610 Kg (40%)
+2	810	1289	972	1317	x
+2	56	1335	214	1358	MMI 10,61 Kg/m2
+2	599	1333	615	1345	10
+2	695	1333	713	1345	20
+2	803	1333	820	1345	30
+2	910	1333	928	1345	40
+2	1019	1333	1036	1345	50
+2	1126	1333	1144	1345	60
+2	1234	1333	1251	1345	70
+2	1342	1333	1359	1345	80
+2	1439	1333	1456	1345	90
+2	56	1376	1591	1396	Componente tissutale dotata di specifica proprieta contrattile. Esercita funzioni protettive nei confronti del distretto scheletrico, compiti cinetico-motori ed ha capacita
+2	54	1405	499	1425	termogenica grazie alla sua attività di contrazione
+2	56	1451	260	1467	BCM - Massa Cellulare
+2	1306	1446	1481	1474	ELI
+2	1297	1468	1306	1480	x
+2	1480	1468	1489	1479	0
+2	55	1479	227	1500	32,140 Kg (38.17%)
+2	1256	1498	1266	1508	5
+2	1520	1497	1532	1506	n
+2	56	1508	1196	1528	Rappresenta la componente metabolicamente attiva della FFM e viene espressa in Kg, contiene il tessuto ricco di potassio,
+2	1248	1505	1260	1516	v
+2	1528	1505	1538	1515	o
+2	55	1537	1195	1557	ossida glucosio, contribuisce per il 98% al consumo di ossigeno. Tende a ridursi con l'aumentare dell'età e in presenza di
+2	1370	1529	1416	1542	BCM
+2	56	1562	1196	1590	patologie. Risulta anormale se la sua percentuale nel confronto con FFM tende a valori: < 40/45% nell'uomo e < 38/42% nella
+2	55	1594	114	1610	donna.
+2	720	2123	750	2149	Tel.
+2	1307	2130	1552	2145	© Gsalus Platform © Eupraxia s.r.l.
+2	721	2156	761	2171	Mail:
+2	94	2221	99	2223	-
+2	721	2213	970	2232	Data di stampa: 14/10/2025
+3	298	132	302	136	.
+3	1347	120	1488	139	www.eupraxia.it
+3	251	138	338	157	series
+3	422	76	461	98	3
+3	1270	55	1410	98	cali”
+3	52	51	372	163	BioSmart |
+3	1244	70	1595	115	gsalus platform
+3	53	181	146	211	MARIO
+3	548	186	602	201	Sesso
+3	747	186	786	201	Data
+3	54	210	116	239	ROSSI
+3	350	214	416	230	45 anni
+3	549	214	565	230	M
+3	746	214	853	231	14/10/2025
+3	56	281	348	297	BCMI - Indice di Massa Cellulare
+3	592	277	890	328	————
+3	1038	277	1459	328	___b
+3	55	310	103	328	10,144
+3	597	334	605	345	0
+3	679	334	685	345	2
+3	764	334	772	345	4
+3	851	334	858	345	6
+3	937	334	945	345	8
+3	1019	334	1036	345	10
+3	1105	334	1121	345	12
+3	1192	334	1208	345	14
+3	1278	334	1294	345	16
+3	1364	334	1381	345	18
+3	1439	334	1457	345	20
+3	56	377	1592	397	Equivale al BMI ma tiene in considerazione la massa cellulare. La sua osservazione, aiuta a differenziare un elevato BMI dovuto ad obesita da un BMI elevato nel soggetto
+3	55	405	1592	426	muscoloso. Permette l'analisi del BMI ragionato dal lato delle sotto-componenti corporee e non del peso/volume in assoluto. Ad es. può indicare scarsa massa cellulare e
+3	55	433	1591	455	quindi indicare malnutrizione (scarsa massa cellulare) in un soggetto con peso ancora accettabile 0, al contrario, indicare fisico atletico (elevata massa cellulare) in un
+3	55	464	327	483	soggetto con BMI sovrappeso.
+3	56	505	473	535	Na/K - Scambio Sodio/Potassio V.N. 0,85 - 1,0
+3	1299	505	1362	536	of 08
+3	1427	505	1447	521	Ta
+3	55	538	103	556	0,972
+3	56	566	1196	586	Rappresenta il rapporto tra i due ioni a livello della membrana cellulare. E' dipendente dall'indice di permeabilità della mebrana
+3	55	594	1197	615	cellulare (CMP). Un suo corretto rapporto deriva dall'equilibrio di vari fattori: idratazione intra-extracellulare, nutrizione delle
+3	55	623	427	643	masse, equilibrio idro-salino ed ormonale.
+3	1467	518	1488	536	dq
+3	54	695	268	711	VFAT - Grasso viscerale
+3	56	724	180	742	118,300 cm*3
+3	54	779	619	803	Valori Bioelettrici - Angolo di fase (PA°) - Ratio ECW/PA°
+3	652	831	731	863	Resistenza
+3	916	843	995	859	Impedenza
+3	1329	838	1505	861	ECW/PA° ratio
+3	212	876	324	896	68 ig
+3	630	873	670	886	5 kHz
+3	740	861	801	893	512,410
+3	893	873	933	886	5 kHz
+3	1008	874	1065	888	512,960
+3	1297	865	1536	888	Probabile rischio di
+3	167	902	174	912	6
+3	354	900	370	917	Je
+3	620	903	670	916	50 kHz
+3	743	904	801	918	441,720
+3	884	903	933	916	50 kHz
+3	1007	904	1065	918	443,950
+3	1258	894	1574	916	infiammazione cronica di
+3	124	933	136	945	v
+3	393	929	411	948	a
+3	611	933	670	946	100 kHz
+3	743	934	801	948	425,880
+3	874	933	933	946	100 kHz
+3	1007	926	1065	955	428,010
+3	1286	923	1547	951	basso grado e bassa
+3	251	961	308	974	50 kHz
+3	656	951	728	986	Reattanza
+3	901	963	1009	980	Angolo di Fase
+3	1266	951	1567	974	efficienza dell'asse HPA
+3	629	994	670	1007	5 kHz
+3	753	994	801	1009	23,980
+3	893	994	933	1007	5 KHZ
+3	1026	994	1064	1009	2,681
+3	1249	979	1583	1009	(ipofisi-ipotalamo-surrene)
+3	620	1024	670	1037	50 KHz
+3	753	1024	801	1039	44,470
+3	884	1024	933	1037	50 kHz
+3	1026	1024	1064	1039	5,752
+3	611	1054	669	1067	100 kHz
+3	752	1054	801	1069	41,630
+3	874	1054	933	1067	100 kHz
+3	1026	1054	1064	1069	5,583
+3	56	1087	1591	1107	Membrane cellulari che tendono a ridurre la loro integrità con alterazione degli scambi trans-membrana oppure presenza di scarsa massa cellulare per eccesso di attività
+3	55	1115	1591	1136	catabolica e perdita di massa magra (FFM). Sul versante idrico: possibile riduzione dell'acqua totale corporea (TWB), perdita di acqua intracellulare (ICW) ed aumento dei
+3	55	1143	1592	1164	fluidi extracellulari (ECW) con conseguente fenomeno della ritenzione idrica. Per valori molto bassi possibile evoluzione dei processi infiammatori verso l'andamento di tipo
+3	55	1172	1318	1193	cronico e/o possibile riduzione della performance endocrina (HPA). Aumento del rischio di ridotte tollerabilità alimentari e comparsa di M.U.S.
+3	363	1220	493	1234	Stato nutrizionale
+3	1147	1220	1291	1234	Stato di Idratazione
+3	113	1267	139	1279	100
+3	122	1342	139	1354	80
+3	874	1388	884	1396	RI
+3	874	1398	884	1406	iS]
+3	874	1408	884	1416	=
+3	83	1418	139	1438	quso
+3	873	1418	884	1439	3
+3	83	1441	92	1448	S
+3	874	1440	884	1448	Hi
+3	83	1450	92	1458	s
+3	874	1450	884	1458	bi
+3	81	1460	92	1471	£
+3	871	1459	884	1468	FA
+3	83	1472	92	1481	Fi
+3	83	1483	92	1490	bi
+3	80	1492	92	1500	=
+3	121	1492	139	1504	40
+3	122	1568	139	1580	20
+3	949	1600	957	1612	o
+3	1056	1600	1063	1611	2
+3	1163	1600	1171	1611	4
+3	1270	1600	1278	1612	6
+3	1377	1600	1385	1612	8
+3	1480	1600	1497	1612	10
+3	131	1643	139	1655	o
+3	1159	1627	1281	1644	Angolo di Fase
+3	158	1664	166	1676	0
+3	216	1664	243	1676	100
+3	282	1664	309	1676	200
+3	349	1664	376	1676	300
+3	415	1664	443	1676	400
+3	483	1664	510	1676	500
+3	549	1664	577	1676	600
+3	616	1664	644	1676	700
+3	683	1664	710	1676	800
+3	1068	1678	1113	1681	a
+3	1284	1678	1287	1681	_
+3	386	1692	417	1705	Resi
+3	1029	1676	1322	1695	| Ritenzione/Edema/Catabolismo
+3	396	1694	473	1705	esistenza
+3	1029	1697	1268	1716	©. Disidratazione/Muscolosi
+3	1027	1721	1101	1735	~@ 5KHz
+3	138	1740	280	1758	| Malnutrizione
+3	313	1740	422	1758	© Normalità
+3	485	1743	559	1757	© 5KHz
+3	1029	1740	1138	1758	© Normalità
+3	138	1762	230	1780	© Obesità
+3	341	1759	396	1787	Edema
+3	484	1764	570	1779	2 50KHz
+3	1026	1764	1112	1779	+ 50KHz
+3	136	1785	232	1800	A 100KHz
+3	1026	1785	1122	1800	A 100KHz
+3	720	2121	750	2152	Tel.
+3	1307	2130	1552	2145	© Gsalus Platform © Eupraxia s.r.
+3	721	2156	761	2171	Mail:
+3	94	2221	99	2223	-
+3	721	2213	971	2232	Data di stampa: 14/10/2025
+4	422	78	461	92	=>
+4	53	51	338	130	BioSmart
+4	351	185	378	201	Età
+4	1244	55	1594	115	gsalus ” platform
+4	298	131	302	135	.
+4	1347	120	1488	139	www.eupraxia.it
+4	251	138	338	156	series
+4	53	181	146	211	MARIO
+4	548	186	602	201	Sesso
+4	747	186	786	201	Data
+4	54	209	116	240	ROSSI
+4	350	214	416	230	45 anni
+4	549	214	565	230	M
+4	746	214	853	231	14/10/2025
+4	363	282	493	296	Stato nutrizionale
+4	1145	282	1293	296	Indice di idratazione
+4	113	329	139	341	100
+4	904	329	931	341	100
+4	122	443	138	454	75
+4	913	443	930	454	75
+4	75	509	100	536	IG]
+4	871	513	887	527	®
+4	80	529	92	538	2
+4	871	529	884	538	z
+4	83	547	92	554	5
+4	874	547	884	554	<
+4	79	557	94	565	=
+4	122	556	139	568	50
+4	871	557	885	565	=
+4	914	556	931	568	50
+4	83	573	92	581	°
+4	874	573	884	581	9
+4	80	584	92	608	È
+4	871	584	884	608	È
+4	122	668	138	680	25
+4	913	668	930	680	25
+4	131	781	139	793	0
+4	923	781	931	793	o
+4	291	802	299	814	0
+4	560	803	563	814	1
+4	1083	802	1091	814	o
+4	1351	803	1355	814	1
+4	218	846	268	863	© FM
+4	300	846	360	863	@FFM
+4	393	846	455	863	© ECM
+4	488	846	551	863	© BCM
+4	1046	846	1110	863	© TW
+4	1145	846	1209	863	@EW
+4	1243	846	1302	863	© ICW
+4	599	877	695	890	Highcharts.com
+4	1391	877	1487	890	Highcharts.com
+4	720	2121	750	2152	Tel.
+4	1307	2130	1552	2145	© Gsalus Platform © Eupraxia s.r.
+4	721	2156	761	2171	Mail:
+4	94	2221	99	2223	-
+4	721	2213	970	2232	Data di stampa: 14/10/2025

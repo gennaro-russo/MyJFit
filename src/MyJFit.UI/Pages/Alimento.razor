@@ -1,0 +1,272 @@
+@page "/diario/alimenti/{Id}"
+@inherits PfComponent
+@inject OpenFoodFactsClient Off
+
+<PageHeader Title="@(_isNew ? "Nuovo alimento" : _f.Name)" Subtitle="@(_perPiece ? $"Valori per 1 {PieceLabel}" : $"Valori per 100 {_f.Unit}")" Back="diario/alimenti" />
+
+@if (_isNew)
+{
+    <section class="pf-card">
+        <div class="pf-card-head"><h2>Cerca su Open Food Facts</h2></div>
+        <p class="pf-muted pf-small">Nome del prodotto con la marca, oppure il codice a barre (le cifre sotto le barre).</p>
+        <div class="pf-search">
+            <Icon Name="search" Size="20" />
+            <input type="search" placeholder="Per esempio: cannellini Conad" @bind="_q" @bind:event="oninput" @onkeydown="Key" aria-label="Cerca su Open Food Facts" />
+        </div>
+        <button type="button" class="pf-btn pf-wide" disabled="@(_busy || (_q ?? "").Trim().Length < 2)" @onclick="Search">@(_busy ? "Cerco…" : "Cerca")</button>
+        @if (_error is not null)
+        {
+            <p class="pf-callout pf-callout-warn">@_error</p>
+        }
+        @if (_results is { } results)
+        {
+            <div class="pf-pick-list pf-gap-top">
+                @foreach (var p in results)
+                {
+                    <button type="button" class="pf-pick @(p.Complete ? "" : "is-dim")" disabled="@(!p.Complete)" @onclick="() => Use(p)">
+                        <span>@p.Name<small>@(p.Brand is null ? "" : p.Brand + " · ")@(p.Quantity is null ? "" : p.Quantity + " · ")@(p.Complete ? $"P {Fmt.N(p.Protein ?? 0, 1)} · C {Fmt.N(p.Carbs ?? 0, 1)} · G {Fmt.N(p.Fat ?? 0, 1)}" : "valori incompleti")</small></span>
+                        <strong>@(p.Kcal is { } k ? Fmt.N(k) + " kcal" : "—")</strong>
+                    </button>
+                }
+            </div>
+            <p class="pf-muted pf-small">Dati da Open Food Facts (licenza ODbL). Tocca un prodotto per riempire i campi qui sotto, poi controllali con l'etichetta.</p>
+        }
+    </section>
+}
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>@(_isNew ? "Oppure a mano, dall'etichetta" : "Valori")</h2></div>
+    <label class="pf-field"><span>Nome</span><input type="text" @bind="_f.Name" /></label>
+    <label class="pf-field"><span>Marca</span><input type="text" @bind="_brand" placeholder="facoltativa" /></label>
+    <label class="pf-check"><input type="checkbox" @bind="_f.Liquid" /><span>È un liquido: valori in ml</span></label>
+    <span class="pf-field-label">I valori che inserisci sono per</span>
+    <Segmented T="bool" Label="I valori sono per" Options="@(new[] { (false, $"100 {_f.Unit}"), (true, $"1 {PieceLabel}") })" Value="_perPiece" ValueChanged="SetPerPiece" />
+    @if (_perPiece)
+    {
+        <p class="pf-muted pf-small">Come nelle tabelle dei locali e su molte confezioni: i valori di un panino, di una porzione, di una confezione. L'app li riporta a 100 @_f.Unit.</p>
+        <div class="pf-form-grid">
+            <label class="pf-field"><span>Cos'è un pezzo</span><input type="text" @bind="_piece" @bind:event="oninput" placeholder="porzione, panino, confezione" /></label>
+            <label class="pf-field"><span>Quanto pesa (@_f.Unit)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.PieceGrams" @bind:event="oninput" /></label>
+        </div>
+        <div class="pf-form-grid">
+            <label class="pf-field"><span>Energia (kcal)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_pv.Kcal" /></label>
+            <label class="pf-field"><span>Proteine (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_pv.Protein" /></label>
+            <label class="pf-field"><span>Carboidrati (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_pv.Carbs" /></label>
+            <label class="pf-field"><span>di cui zuccheri (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_pv.Sugars" /></label>
+            <label class="pf-field"><span>Grassi (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_pv.Fat" /></label>
+            <label class="pf-field"><span>Fibre (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_pv.Fiber" /></label>
+        </div>
+        @if (PieceWeight <= 0)
+        {
+            <p class="pf-callout pf-callout-warn">Indica quanto pesa un pezzo: serve a riportare i valori a 100 @_f.Unit. Se non lo sai, guarda l'etichetta o la tabella del locale.</p>
+        }
+        else
+        {
+            <p class="pf-muted pf-small">Per 100 @_f.Unit: @Fmt.N(_pv.Kcal * 100 / PieceWeight) kcal.</p>
+        }
+    }
+    else
+    {
+        <div class="pf-form-grid">
+            <label class="pf-field"><span>Energia (kcal)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.Kcal" /></label>
+            <label class="pf-field"><span>Proteine (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.Protein" /></label>
+            <label class="pf-field"><span>Carboidrati (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.Carbs" /></label>
+            <label class="pf-field"><span>di cui zuccheri (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.Sugars" /></label>
+            <label class="pf-field"><span>Grassi (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.Fat" /></label>
+            <label class="pf-field"><span>Fibre (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.Fiber" /></label>
+        </div>
+    }
+    <p class="pf-muted pf-small">@Check()</p>
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Pezzi e confezione (facoltativi)</h2></div>
+    @if (!_perPiece)
+    {
+        <p class="pf-muted pf-small">Per contare a pezzi invece che a grammi: tazzina, goccia, fetta, cucchiaio, porzione…</p>
+        <div class="pf-form-grid">
+            <label class="pf-field"><span>Nome del pezzo</span><input type="text" @bind="_piece" placeholder="per esempio fetta" /></label>
+            <label class="pf-field"><span>Un pezzo pesa (@_f.Unit)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.PieceGrams" /></label>
+        </div>
+    }
+    <label class="pf-field"><span>Confezione intera (@_f.Unit)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_f.PackGrams" placeholder="per aggiungerla con un tocco" /></label>
+</section>
+
+<section class="pf-card">
+    <label class="pf-field"><span>Note</span><input type="text" @bind="_note" placeholder="facoltative" /></label>
+    @if (!_isNew)
+    {
+        <p class="pf-muted pf-small">Fonte: @_f.Source@(string.IsNullOrEmpty(_f.Barcode) ? "" : $" · codice {_f.Barcode}")</p>
+    }
+    <div class="pf-actions">
+        @if (!_isNew)
+        {
+            <button type="button" class="pf-btn pf-btn-ghost" @onclick="Archive"><Icon Name="trash" Size="20" />Togli dall'elenco</button>
+        }
+        <button type="button" class="pf-btn pf-btn-primary" disabled="@(string.IsNullOrWhiteSpace(_f.Name) || (_perPiece && PieceWeight <= 0))" @onclick="Save"><Icon Name="check" Size="20" />Salva</button>
+    </div>
+    @if (_msg is not null)
+    {
+        <p class="pf-muted pf-small pf-gap-top">@_msg</p>
+    }
+    @if (!_isNew)
+    {
+        <p class="pf-muted pf-small pf-gap-top">Cambiando i valori si aggiornano anche i giorni già registrati con questo alimento.</p>
+    }
+</section>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    /// <summary>«?porzione=1»: si parte con i valori per porzione (piatti pronti, tabelle dei locali).</summary>
+    [SupplyParameterFromQuery(Name = "porzione")] public string? Porzione { get; set; }
+    Food _f = new();
+    bool _isNew;
+    string? _brand, _piece, _note, _q, _error, _msg, _loaded;
+    List<OffProduct>? _results;
+    bool _busy;
+    bool _perPiece;
+    /// <summary>Valori per un pezzo, quando li inserisci così.</summary>
+    PieceValues _pv = new();
+
+    sealed class PieceValues
+    {
+        public double Kcal { get; set; }
+        public double Protein { get; set; }
+        public double Carbs { get; set; }
+        public double? Sugars { get; set; }
+        public double Fat { get; set; }
+        public double? Fiber { get; set; }
+    }
+
+    string PieceLabel => string.IsNullOrWhiteSpace(_piece) ? "porzione" : _piece.Trim();
+    double PieceWeight => _f.PieceGrams ?? 0;
+
+    protected override void OnParametersSet()
+    {
+        if (_loaded == Id) return;
+        _loaded = Id;
+        _isNew = Id == "nuovo";
+        _f = !_isNew && long.TryParse(Id, out var id) && State.Store.GetFood(id) is { } f ? f : new Food();
+        if (!_isNew && _f.Id == 0) _isNew = true;
+        _brand = _f.Brand;
+        _piece = _f.PieceName;
+        _note = _f.Note;
+        _msg = null;
+        _perPiece = false;
+        _pv = new PieceValues();
+        if (_isNew && Porzione is "1" or "true")
+        {
+            _perPiece = true;
+            _piece = "porzione";
+        }
+    }
+
+    void SetPerPiece(bool on)
+    {
+        if (on == _perPiece) return;
+        var w = PieceWeight;
+        if (on)
+        {
+            // Da 100 g a un pezzo (se il peso c'è già); altrimenti si parte da zero.
+            _pv = w > 0
+                ? new PieceValues
+                {
+                    Kcal = R(_f.Kcal * w / 100), Protein = R(_f.Protein * w / 100), Carbs = R(_f.Carbs * w / 100),
+                    Sugars = _f.Sugars is { } s ? R(s * w / 100) : null, Fat = R(_f.Fat * w / 100), Fiber = _f.Fiber is { } fb ? R(fb * w / 100) : null,
+                }
+                : new PieceValues();
+            if (string.IsNullOrWhiteSpace(_piece)) _piece = "porzione";
+        }
+        else if (w > 0) ToPer100();
+        _perPiece = on;
+    }
+
+    static double R(double v) => Math.Round(v, 2);
+
+    void ToPer100()
+    {
+        var w = PieceWeight;
+        if (w <= 0) return;
+        double P(double v) => Math.Round(v * 100 / w, 2);
+        _f.Kcal = P(_pv.Kcal);
+        _f.Protein = P(_pv.Protein);
+        _f.Carbs = P(_pv.Carbs);
+        _f.Sugars = _pv.Sugars is { } s ? P(s) : null;
+        _f.Fat = P(_pv.Fat);
+        _f.Fiber = _pv.Fiber is { } fb ? P(fb) : null;
+    }
+
+    /// <summary>Controllo veloce: le calorie dichiarate dovrebbero tornare con 4/4/9 kcal per grammo (più 2 per le fibre).</summary>
+    string Check()
+    {
+        var (kcal, p, c, f, fib) = _perPiece ? (_pv.Kcal, _pv.Protein, _pv.Carbs, _pv.Fat, _pv.Fiber ?? 0) : (_f.Kcal, _f.Protein, _f.Carbs, _f.Fat, _f.Fiber ?? 0);
+        var est = p * 4 + c * 4 + f * 9 + fib * 2;
+        if (kcal <= 0 && est <= 0) return "";
+        var diff = kcal - est;
+        return Math.Abs(diff) <= Math.Max(15, kcal * 0.1)
+            ? $"Controllo: dai macronutrienti tornano circa {Fmt.N(est)} kcal, coerente con l'etichetta."
+            : $"Attenzione: dai macronutrienti tornano circa {Fmt.N(est)} kcal, non {Fmt.N(kcal)}. Ricontrolla i numeri.";
+    }
+
+    async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Search();
+    }
+
+    async Task Search()
+    {
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            _results = await Off.SearchAsync(_q ?? "");
+            if (_results.Count == 0) _error = "Nessun prodotto trovato: prova con meno parole o con il codice a barre.";
+        }
+        catch (Exception ex)
+        {
+            _error = "Ricerca non riuscita (" + ex.Message + "). Controlla la connessione.";
+        }
+        finally { _busy = false; }
+    }
+
+    void Use(OffProduct p)
+    {
+        var f = p.ToFood();
+        f.Id = _f.Id;
+        _f = f;
+        _brand = f.Brand;
+        _piece = f.PieceName;
+        _note = null;
+        _perPiece = false;
+        _results = null;
+        _msg = "Campi riempiti da Open Food Facts: controllali e tocca Salva.";
+    }
+
+    void Save()
+    {
+        if (_perPiece)
+        {
+            if (PieceWeight <= 0) return;
+            if (string.IsNullOrWhiteSpace(_piece)) _piece = "porzione";
+            ToPer100();
+        }
+        if (_f.PackGrams is <= 0) _f.PackGrams = null;
+        _f.Name = _f.Name.Trim();
+        _f.Brand = string.IsNullOrWhiteSpace(_brand) ? null : _brand.Trim();
+        _f.PieceName = string.IsNullOrWhiteSpace(_piece) ? null : _piece.Trim();
+        if (_f.PieceName is null) _f.PieceGrams = null;
+        _f.Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
+        if (_isNew && _f.Source == "a mano" && _f.Barcode is null) _f.Source = "etichetta";
+        State.Store.SaveFood(_f);
+        if (_isNew) Nav.NavigateTo("diario/alimenti");
+        else _msg = "Salvato.";
+    }
+
+    void Archive()
+    {
+        _f.Archived = true;
+        State.Store.SaveFood(_f);
+        Nav.NavigateTo("diario/alimenti");
+    }
+}

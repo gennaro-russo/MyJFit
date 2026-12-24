@@ -1,0 +1,51 @@
+@using MyJFit.Core.Nutrition
+@{
+    var n = Food is null ? Nutrients.Zero : NutritionMath.Of(Food, Portion.Grams);
+    var byPieces = Portion.Pieces is not null && Food?.PieceName is not null;
+}
+<div class="pf-portion">
+    <div class="pf-portion-name">
+        <span>@(Food?.Display ?? "Alimento eliminato")</span>
+        <small>@Fmt.N(n.Kcal) kcal</small>
+    </div>
+    @if (Food is not null)
+    {
+        <label class="pf-qty">
+            <input type="number" inputmode="decimal" min="0" step="any" value="@Num(byPieces ? Portion.Pieces!.Value : Portion.Grams)"
+                   @onchange="Changed" aria-label="@($"Quantità di {Food.Name}")" />
+            <span>@(byPieces ? Plural(Food.PieceName!, Portion.Pieces ?? 1) : Food.Unit)</span>
+        </label>
+    }
+    <button type="button" class="pf-iconbtn pf-iconbtn-sm" aria-label="Togli" @onclick="OnRemove"><Icon Name="skip" Size="18" /></button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Portion Portion { get; set; } = default!;
+    [Parameter] public Food? Food { get; set; }
+    [Parameter] public EventCallback<Portion> OnChange { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    /// <summary>tazzina → tazzine, goccia → gocce, cucchiaio → cucchiai, fetta → fette.</summary>
+    public static string Plural(string name, double n)
+    {
+        if (Math.Abs(n - 1) < 1e-9 || name.Contains(' ')) return name;
+        if (name.EndsWith("io")) return name[..^1];
+        if (name.EndsWith("cia") || name.EndsWith("gia")) return name[..^2] + "e";
+        if (name.EndsWith("ca") || name.EndsWith("ga")) return name[..^1] + "he";
+        if (name.EndsWith("a")) return name[..^1] + "e";
+        if (name.EndsWith("o") || name.EndsWith("e")) return name[..^1] + "i";
+        return name;
+    }
+
+    static string Num(double v) => Math.Round(v, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    async Task Changed(ChangeEventArgs e)
+    {
+        if (Food is null) return;
+        var text = (e.Value?.ToString() ?? "").Replace(',', '.');
+        if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) || v < 0) return;
+        var byPieces = Portion.Pieces is not null && Food.PieceName is not null;
+        var p = byPieces ? Portion with { Pieces = v, Grams = NutritionMath.GramsFor(Food, v) } : Portion with { Grams = v };
+        await OnChange.InvokeAsync(p);
+    }
+}

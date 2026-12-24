@@ -1,0 +1,215 @@
+@using System.Collections.Concurrent
+@using System.Text
+@using static MyJFit.UI.Charts.ChartMath
+@inject MapTiles Tiles
+@implements IDisposable
+
+@if (_m is null)
+{
+    <p class="pf-muted">Percorso troppo corto per disegnarlo.</p>
+}
+else
+{
+    var m = _m;
+    <div class="pf-chart">
+        <svg class="pf-svg pf-map" viewBox="0 0 @W @H" role="img" aria-label="@m.Aria">
+            <defs><clipPath id="@_clipId"><rect width="@W" height="@H" rx="12" /></clipPath></defs>
+            <g clip-path="@($"url(#{_clipId})")">
+                <rect class="pf-map-bg" width="@W" height="@H" />
+                <g class="pf-map-tiles">
+                    @foreach (var t in m.Tiles)
+                    {
+                        if (_urls.TryGetValue((t.X, t.Y), out var url) && url is not null)
+                        {
+                            <image href="@url" x="@F2(t.Left)" y="@F2(t.Top)" width="256.6" height="256.6" preserveAspectRatio="none" />
+                        }
+                    }
+                </g>
+                <polyline class="pf-route-casing" points="@m.All" />
+                @foreach (var seg in m.Segments)
+                {
+                    <polyline class="@($"pf-route pf-rz{(seg.Band < 0 ? "x" : seg.Band.ToString())}")" points="@seg.Points" />
+                }
+                @foreach (var k in m.Km)
+                {
+                    <g>
+                        <circle class="pf-km" cx="@F2(k.X)" cy="@F2(k.Y)" r="8.5" />
+                        <text class="pf-km-t" x="@F2(k.X)" y="@F2(k.Y + 3.3)" text-anchor="middle">@k.Km</text>
+                    </g>
+                }
+                <circle class="pf-route-end" cx="@F2(m.End.X)" cy="@F2(m.End.Y)" r="6.5" />
+                <circle class="pf-route-start" cx="@F2(m.Start.X)" cy="@F2(m.Start.Y)" r="6.5" />
+                <g>
+                    <rect class="pf-map-attr-bg" x="@F2(W - 100)" y="@F2(H - 17)" width="100" height="17" />
+                    <text class="pf-map-attr" x="@F2(W - 6)" y="@F2(H - 5)" text-anchor="end">@MapTiles.Attribution</text>
+                </g>
+            </g>
+        </svg>
+        <ChartKey Items="m.Key" />
+        @if (_noTiles)
+        {
+            <p class="pf-muted pf-small">Sfondo della mappa non scaricato: serve la connessione la prima volta, poi resta sul telefono per 30 giorni.</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public WorkoutStats Stats { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<RoutePoint> Points { get; set; } = Array.Empty<RoutePoint>();
+    [Parameter, EditorRequired] public Profile Profile { get; set; } = default!;
+
+    const double W = 358, H = 250, PadX = 26, PadY = 28;
+    readonly string _clipId = "map" + Guid.NewGuid().ToString("N")[..8];
+    readonly ConcurrentDictionary<(int, int), string?> _urls = new();
+    MapModel? _m;
+    string? _builtFor;
+    CancellationTokenSource? _cts;
+    bool _noTiles;
+
+    sealed record Tile(int X, int Y, double Left, double Top);
+    sealed record Seg(int Band, string Points);
+    sealed record KmMark(int Km, double X, double Y);
+    sealed record MapModel(int Zoom, List<Tile> Tiles, string All, List<Seg> Segments, List<KmMark> Km,
+        (double X, double Y) Start, (double X, double Y) End, List<(string, string)> Key, string Aria);
+
+    protected override void OnParametersSet()
+    {
+        var key = $"{Stats.Workout.Id}:{Points.Count}:{Profile.MaxHr}";
+        if (_builtFor == key) return;
+        _builtFor = key;
+        _m = Build();
+        _urls.Clear();
+        _noTiles = false;
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        if (_m is not null) _ = LoadTilesAsync(_m, _cts.Token);
+    }
+
+    async Task LoadTilesAsync(MapModel m, CancellationToken ct)
+    {
+        // Prima i riquadri al centro, poi quelli ai bordi; si ridisegna man mano che arrivano.
+        var tasks = m.Tiles.Select(async t =>
+        {
+            var url = await Tiles.DataUrlAsync(m.Zoom, t.X, t.Y, ct);
+            if (ct.IsCancellationRequested) return;
+            _urls[(t.X, t.Y)] = url;
+            await InvokeAsync(StateHasChanged);
+        });
+        try { await Task.WhenAll(tasks); } catch { }
+        if (!ct.IsCancellationRequested && m.Tiles.Count > 0 && m.Tiles.All(t => !_urls.TryGetValue((t.X, t.Y), out var u) || u is null))
+        {
+            _noTiles = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    MapModel? Build()
+    {
+        var pts = Points;
+        if (pts.Count < 2) return null;
+        double minLat = pts.Min(p => p.Lat), maxLat = pts.Max(p => p.Lat), minLon = pts.Min(p => p.Lon), maxLon = pts.Max(p => p.Lon);
+
+        // Lo zoom più alto che fa stare tutto il percorso nel riquadro (con un margine).
+        var zoom = 17;
+        for (; zoom > 3; zoom--)
+        {
+            var (ax, ay) = Geo.Project(maxLat, minLon, zoom);
+            var (bx, by) = Geo.Project(minLat, maxLon, zoom);
+            if (bx - ax <= W - 2 * PadX && by - ay <= H - 2 * PadY) break;
+        }
+        var (x0, y0) = Geo.Project(maxLat, minLon, zoom);
+        var (x1, y1) = Geo.Project(minLat, maxLon, zoom);
+        var ox = Math.Round((x0 + x1) / 2 - W / 2);
+        var oy = Math.Round((y0 + y1) / 2 - H / 2);
+        (double X, double Y) P(double lat, double lon)
+        {
+            var (x, y) = Geo.Project(lat, lon, zoom);
+            return (x - ox, y - oy);
+        }
+
+        var tiles = new List<Tile>();
+        for (var ty = (int)Math.Floor(oy / 256); ty <= (int)Math.Floor((oy + H) / 256); ty++)
+            for (var tx = (int)Math.Floor(ox / 256); tx <= (int)Math.Floor((ox + W) / 256); tx++)
+                tiles.Add(new Tile(tx, ty, tx * 256 - ox, ty * 256 - oy));
+        tiles = tiles.OrderBy(t => Math.Pow(t.Left + 128 - W / 2, 2) + Math.Pow(t.Top + 128 - H / 2, 2)).ToList();
+
+        // Al massimo ~600 punti da disegnare.
+        var step = Math.Max(1, (int)Math.Ceiling(pts.Count / 600.0));
+        var keep = Enumerable.Range(0, pts.Count).Where(i => i % step == 0 || i == pts.Count - 1).ToList();
+
+        var hr = Stats.Workout.Hr.OrderBy(h => h.Sec).ToList();
+        var spikes = Stats.Spikes;
+        var thresholds = Profile.BandThresholds;
+        int BandAt(int sec)
+        {
+            if (hr.Count == 0) return -1;
+            int lo = 0, hi = hr.Count - 1;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (hr[mid].Sec < sec) lo = mid + 1; else hi = mid;
+            }
+            var best = -1;
+            var bestDt = int.MaxValue;
+            for (var k = Math.Max(0, lo - 2); k <= Math.Min(hr.Count - 1, lo + 2); k++)
+            {
+                var dt = Math.Abs(hr[k].Sec - sec);
+                if (dt < bestDt && !spikes.Any(s => hr[k].Sec >= s.StartSec && hr[k].Sec < s.EndSec)) { best = k; bestDt = dt; }
+            }
+            if (best < 0 || bestDt > 20) return -1;
+            var bpm = hr[best].Bpm;
+            var i = 0;
+            while (i < thresholds.Length && bpm >= thresholds[i]) i++;
+            return i;
+        }
+
+        var all = new StringBuilder();
+        var segs = new List<Seg>();
+        var cur = new StringBuilder();
+        var curBand = int.MinValue;
+        var bandsSeen = new SortedSet<int>();
+        foreach (var i in keep)
+        {
+            var (x, y) = P(pts[i].Lat, pts[i].Lon);
+            var xy = F(x) + "," + F(y) + " ";
+            all.Append(xy);
+            var band = BandAt(pts[i].Sec);
+            bandsSeen.Add(band);
+            if (band != curBand)
+            {
+                if (cur.Length > 0)
+                {
+                    cur.Append(xy);
+                    segs.Add(new Seg(curBand, cur.ToString()));
+                    cur.Clear();
+                }
+                curBand = band;
+            }
+            cur.Append(xy);
+        }
+        if (cur.Length > 0) segs.Add(new Seg(curBand, cur.ToString()));
+
+        var totalKm = Geo.Cumulative(pts)[^1] / 1000;
+        var km = Geo.KmMarks(pts, totalKm > 15 ? 2 : 1).Select(k =>
+        {
+            var (x, y) = P(k.Lat, k.Lon);
+            return new KmMark(k.Km, x, y);
+        }).ToList();
+
+        var key = new List<(string, string)>();
+        foreach (var bnd in bandsSeen)
+            key.Add(bnd < 0 ? ("route", "senza battito") : ($"zone{bnd + 1}", Profile.BandNames[bnd]));
+        key.Add(("start", "partenza"));
+        key.Add(("end", "arrivo"));
+        if (km.Count > 0) key.Add(("km", totalKm > 15 ? "ogni 2 km" : "km"));
+
+        var aria = $"Percorso di {Fmt.Km(totalKm)} km sulla mappa, colorato con le fasce del battito";
+        return new MapModel(zoom, tiles, all.ToString(), segs, km, P(pts[0].Lat, pts[0].Lon), P(pts[^1].Lat, pts[^1].Lon), key, aria);
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

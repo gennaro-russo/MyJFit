@@ -1,0 +1,141 @@
+@using static MyJFit.UI.Charts.ChartMath
+@using MyJFit.Core.Body
+
+@{
+    var m = Model();
+    var sel = _selected is { } sd ? Report.Days.FirstOrDefault(d => d.Date == sd) : null;
+    var shown = sel ?? Report.Yesterday;
+}
+<div class="pf-chart">
+    <div class="pf-ro" aria-live="polite">
+        @if (shown is not null)
+        {
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@(shown.Balance is { } b ? Fmt.Signed(Math.Round(b), "#,0") : "—")<small> kcal</small></div>
+                <div class="pf-ro-s">@(shown.Date == Today.AddDays(-1) ? "Ieri" : Fmt.DayLong(shown.Date))</div>
+            </div>
+            @if (shown.Intake is { } eaten)
+            {
+                <div class="pf-ro-r">
+                    <div class="pf-ro-v2">@Fmt.N(eaten)<small> kcal</small></div>
+                    <div class="pf-ro-s">mangiate</div>
+                </div>
+            }
+        }
+    </div>
+    @if (shown is not null)
+    {
+        <p class="pf-ro-detail">@DayText(shown)</p>
+    }
+    <div id="@ChartId">
+        <svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="@m.Aria">
+            @if (_selected is { } s0 && m.Bars.FirstOrDefault(b => b.Date == s0) is { } sb)
+            {
+                <rect class="pf-hit pf-hit-on" x="@F2(sb.Cx - m.Slot / 2 + 2)" y="@F2(Y0 - 4)" width="@F2(m.Slot - 4)" height="@F2(Y1 - Y0 + 24)" rx="6" />
+            }
+            @foreach (var t in m.Ticks)
+            {
+                <line class="@(t == 0 ? "pf-axis" : "pf-grid")" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(m.Y.Map(t)))" y2="@F2(Crisp(m.Y.Map(t)))" />
+                <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(m.Y.Map(t) + 4)" text-anchor="end">@(t == 0 ? "0" : Fmt.Signed(t, "#,0"))</text></g>
+            }
+            @foreach (var b in m.Bars)
+            {
+                @if (b.Path is { } p)
+                {
+                    <path class="@(b.Value < 0 ? "pf-bdef" : "pf-bsur")" d="@p" />
+                }
+            }
+            @foreach (var b in m.Bars)
+            {
+                @if (b.Value is { } v)
+                {
+                    <g><text class="pf-tick-b pf-halo" x="@F2(b.Cx)" y="@F2(v < 0 ? b.EndY + 13 : b.EndY - 5)" text-anchor="middle">@Fmt.Signed(Math.Round(v), "#,0")</text></g>
+                }
+                else
+                {
+                    <g><text class="pf-tick pf-halo" x="@F2(b.Cx)" y="@F2(m.Y.Map(0) - 5)" text-anchor="middle">—</text></g>
+                }
+                <g><text class="@(b.Date == Today.AddDays(-1) ? "pf-tick-b" : "pf-tick")" x="@F2(b.Cx)" y="@F2(Y1 + 16)" text-anchor="middle">@b.Label</text></g>
+                <rect class="pf-hit" x="@F2(b.Cx - m.Slot / 2)" y="@F2(Y0)" width="@F2(m.Slot)" height="@F2(Y1 - Y0 + 22)"
+                      @onclick="() => _selected = _selected == b.Date ? null : b.Date"><title>@Fmt.DayLong(b.Date)</title></rect>
+            }
+        </svg>
+        <ChartKey Items="Key" />
+        <p class="pf-chart-note">Mangiato meno consumato, giorno per giorno; «—» se il diario non ha pranzo e cena o mancano le calorie della band. Tocca un giorno per i dettagli.</p>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public BalanceReport Report { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    /// <summary>Id del contenitore del grafico (per il PDF).</summary>
+    [Parameter] public string ChartId { get; set; } = "pdf-oggi-balance";
+
+    const double W = 358, H = 184, Top = 18, Bottom = 24, Left = 44, Right = 6;
+    const double X0 = Left, X1 = W - Right, Y0 = Top, Y1 = H - Bottom;
+    static readonly (string, string)[] Key = { ("bdef", "deficit (mangiato meno del consumo)"), ("bsur", "surplus") };
+    DateOnly? _selected;
+
+    sealed record Bar(DateOnly Date, string Label, double Cx, double? Value, double EndY, string? Path);
+    sealed record BalModel(LinearScale Y, List<double> Ticks, List<Bar> Bars, double Slot, string Aria);
+
+    string DayText(BalanceDay d)
+    {
+        if (d.Intake is null) return "Niente nel diario: il giorno non conta.";
+        if (!d.Complete) return $"Diario senza pranzo o cena ({Fmt.N(d.Intake.Value)} kcal segnate): il giorno non conta.";
+        if (d.Expenditure is null) return $"Mangiato {Fmt.N(d.Intake.Value)} kcal; mancano le calorie della band.";
+        var how = d.FromTotal || Report.Bmr is null || d.Active is null
+            ? $"consumato {Fmt.N(d.Expenditure.Value)}"
+            : $"consumato {Fmt.N(d.Expenditure.Value)} (metabolismo {Fmt.N(Report.Bmr.Kcal)} + attività {Fmt.N(d.Active.Value)})";
+        return $"Mangiato {Fmt.N(d.Intake.Value)} kcal, {how}.";
+    }
+
+    BalModel Model()
+    {
+        var vals = Report.Days.Select(d => d.Balance).Where(v => v is not null).Select(v => v!.Value).ToList();
+        var lo = Math.Min(0, vals.Count == 0 ? -500 : vals.Min());
+        var hi = Math.Max(0, vals.Count == 0 ? 0 : vals.Max());
+        if (hi - lo < 600) { lo = Math.Min(lo, -400); hi = Math.Max(hi, lo + 600); }
+        var step = NiceStep(hi - lo, 4);
+        lo = Math.Floor(lo * 1.08 / step) * step;
+        hi = Math.Ceiling(hi * 1.08 / step) * step;
+        if (hi < step * 0.5 && lo < 0) hi = Math.Max(hi, step * 0.5);
+        var y = new LinearScale(lo, hi, Y1, Y0);
+        var ticks = Ticks(lo, hi, step);
+        var slot = (X1 - X0) / Math.Max(1, Report.Days.Count);
+        var bw = Math.Min(28, slot * 0.56);
+        var y0 = y.Map(0);
+        var bars = new List<Bar>();
+        for (var i = 0; i < Report.Days.Count; i++)
+        {
+            var d = Report.Days[i];
+            var cx = X0 + slot * (i + 0.5);
+            var label = d.Date == Today.AddDays(-1) ? "ieri" : d.Date.ToString("ddd d", Fmt.It);
+            string? path = null;
+            var endY = y0;
+            if (d.Balance is { } v && Math.Abs(v) >= 1)
+            {
+                endY = y.Map(v);
+                path = v < 0 ? BarDown(cx - bw / 2, y0, bw, endY - y0) : BarUp(cx - bw / 2, endY, bw, y0 - endY);
+            }
+            bars.Add(new Bar(d.Date, label, cx, d.Balance, endY, path));
+        }
+        var aria = "Bilancio energetico degli ultimi 7 giorni: " + string.Join(", ", Report.Days.Select(d =>
+            $"{Fmt.DayLong(d.Date)} {(d.Balance is { } b ? Fmt.Signed(Math.Round(b), "#,0") + " kcal" : "non calcolabile")}"));
+        return new BalModel(y, ticks, bars, slot, aria);
+    }
+
+    /// <summary>Barra verso l'alto (surplus): base sullo zero, punta arrotondata.</summary>
+    static string BarUp(double x, double y, double w, double h)
+    {
+        var r = Math.Min(4, Math.Min(w / 2, h));
+        return $"M{F2(x)},{F2(y + h)}V{F2(y + r)}Q{F2(x)},{F2(y)} {F2(x + r)},{F2(y)}H{F2(x + w - r)}Q{F2(x + w)},{F2(y)} {F2(x + w)},{F2(y + r)}V{F2(y + h)}Z";
+    }
+
+    /// <summary>Barra verso il basso (deficit): base sullo zero, punta arrotondata in basso.</summary>
+    static string BarDown(double x, double y, double w, double h)
+    {
+        var r = Math.Min(4, Math.Min(w / 2, h));
+        return $"M{F2(x)},{F2(y)}V{F2(y + h - r)}Q{F2(x)},{F2(y + h)} {F2(x + r)},{F2(y + h)}H{F2(x + w - r)}Q{F2(x + w)},{F2(y + h)} {F2(x + w)},{F2(y + h - r)}V{F2(y)}Z";
+    }
+}

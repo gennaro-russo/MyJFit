@@ -1,0 +1,285 @@
+@page "/bia/nuova"
+@page "/bia/{Id:long}"
+@inherits PfComponent
+@inject ITextScanner Scanner
+
+<PageHeader Title="@(IsNew ? "Nuova BIA" : "BIA del " + _date.ToString("d MMMM yyyy", Fmt.It))" Back="bia">
+    <Actions><InfoButton Topic="bia" Label="bioimpedenza" /></Actions>
+</PageHeader>
+
+@if (!IsNew && _item is null)
+{
+    <section class="pf-card"><p class="pf-empty">Questa BIA non c'è più.</p></section>
+}
+else
+{
+    <section class="pf-card">
+        <div class="pf-card-head"><h2>@(IsNew ? "Leggi dal referto" : "Rileggi dal referto")</h2></div>
+        <p class="pf-muted">Fotografa le pagine del referto (dritte, con buona luce), scegli le foto dalla galleria o il PDF: i valori trovati vanno nei campi vuoti qui sotto, evidenziati. Il testo si legge sul telefono e le foto non vengono salvate.</p>
+        <div class="pf-actions pf-actions-wrap">
+            <button class="pf-btn pf-btn-primary" @onclick="() => Scan(ScanSource.Camera)" disabled="@_scanning"><Icon Name="camera" Size="20" />Foto</button>
+            <button class="pf-btn" @onclick="() => Scan(ScanSource.Gallery)" disabled="@_scanning"><Icon Name="image" Size="20" />Galleria</button>
+            <button class="pf-btn" @onclick="() => Scan(ScanSource.File)" disabled="@_scanning"><Icon Name="file" Size="20" />PDF</button>
+        </div>
+        @if (_scanning)
+        {
+            <p class="pf-scan-status"><span class="pf-spin" aria-hidden="true"></span>@_scanStatus</p>
+        }
+        @if (_scanMsg is not null)
+        {
+            <p class="pf-callout @(_scanOk ? "pf-callout-info" : "pf-callout-warn")">@_scanMsg</p>
+        }
+        @if (_ocrRows.Count > 0)
+        {
+            <details class="pf-details pf-gap-top">
+                <summary>Testo letto (@_ocrRows.Count righe)</summary>
+                <pre class="pf-ocr">@string.Join("\n", _ocrRows)</pre>
+            </details>
+        }
+    </section>
+
+    <section class="pf-card">
+        <div class="pf-card-head"><h2>Valori</h2>@if (_fromOcr.Count > 0) {<span class="pf-ocr-legend">letti dal referto</span>}</div>
+        <div class="pf-form">
+            <label>
+                <span>Data della BIA</span>
+                <input type="date" @bind="_date" max="@S.Today.ToString("yyyy-MM-dd")" />
+            </label>
+        </div>
+        @foreach (var group in BiaFields.All.GroupBy(f => f.Group))
+        {
+            <h3 class="pf-form-h">@BiaFields.GroupName(group.Key)</h3>
+            <div class="pf-form">
+                @foreach (var f in group)
+                {
+                    var key = f.Key;
+                    var bad = _invalid.Contains(key);
+                    <label class="@(_fromOcr.Contains(key) ? "pf-ocr-hit" : "") @(bad ? "pf-bad" : "")">
+                        <span>@f.Form</span>
+                        <span class="pf-unit-input">
+                            <input type="text" inputmode="decimal" autocomplete="off" placeholder="—" value="@_text.GetValueOrDefault(key)"
+                                   @onchange="e => SetText(key, e.Value as string)" aria-invalid="@(bad ? "true" : "false")"
+                                   aria-label="@(f.Unit.Length > 0 ? $"{f.Label}, {f.Unit}" : f.Label)" />
+                            @if (f.Unit.Length > 0)
+                            {
+                                <span class="pf-unit" aria-hidden="true">@f.Unit</span>
+                            }
+                        </span>
+                        @if (bad)
+                        {
+                            <small class="pf-bad-note">tra @f.Format(f.Min) e @f.Format(f.Max)</small>
+                        }
+                    </label>
+                }
+            </div>
+        }
+        <label class="pf-field pf-gap-top">
+            <span>Note (per esempio le indicazioni della nutrizionista)</span>
+            <textarea class="pf-textarea" rows="3" @bind="_note"></textarea>
+        </label>
+
+        @foreach (var w in BiaCheck.Warnings(CurrentValues()))
+        {
+            <p class="pf-callout pf-callout-warn">@w Controlla i valori.</p>
+        }
+        @if (_saveMsg is not null)
+        {
+            <p class="pf-callout pf-callout-warn">@_saveMsg</p>
+        }
+        <div class="pf-actions">
+            <button class="pf-btn pf-btn-primary" @onclick="Save"><Icon Name="check" Size="20" />Salva</button>
+            <a class="pf-btn" href="bia">Annulla</a>
+        </div>
+        @if (!IsNew)
+        {
+            @if (_confirmDelete)
+            {
+                <p class="pf-callout pf-callout-warn">Elimino questa BIA? Non si può annullare.</p>
+                <div class="pf-actions">
+                    <button class="pf-btn pf-chip-danger" @onclick="Delete"><Icon Name="trash" Size="20" />Sì, elimina</button>
+                    <button class="pf-btn" @onclick="() => _confirmDelete = false">No</button>
+                </div>
+            }
+            else
+            {
+                <button class="pf-link pf-gap-top" @onclick="() => _confirmDelete = true">Elimina questa BIA</button>
+            }
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public long? Id { get; set; }
+
+    bool IsNew => Id is null;
+    BiaMeasurement? _item;
+    DateOnly _date;
+    string? _note;
+    string _source = "a mano";
+    readonly Dictionary<string, string> _text = new();
+    readonly HashSet<string> _fromOcr = new();
+    readonly HashSet<string> _invalid = new();
+    List<string> _ocrRows = new();
+    bool _scanning, _scanOk, _confirmDelete;
+    string? _scanStatus, _scanMsg, _saveMsg;
+
+    protected override void OnParametersSet()
+    {
+        _text.Clear();
+        _fromOcr.Clear();
+        _invalid.Clear();
+        _ocrRows = new();
+        _scanMsg = _saveMsg = null;
+        _confirmDelete = false;
+        if (Id is { } id)
+        {
+            _item = State.Store.GetBia(id);
+            if (_item is null) return;
+            _date = _item.Date;
+            _note = _item.Note;
+            _source = _item.Source;
+            foreach (var (k, v) in _item.Values)
+                if (BiaFields.TryGet(k, out var f)) _text[k] = InputText(f, v);
+            if (!string.IsNullOrEmpty(_item.OcrText)) _ocrRows = _item.OcrText.Split('\n').ToList();
+        }
+        else
+        {
+            _item = null;
+            _date = S.Today;
+            _note = null;
+            _source = "a mano";
+        }
+    }
+
+    void SetText(string key, string? value)
+    {
+        value = value?.Trim() ?? "";
+        if (value.Length == 0) _text.Remove(key);
+        else _text[key] = value;
+        _fromOcr.Remove(key);
+        Validate(key);
+        _saveMsg = null;
+    }
+
+    void Validate(string key)
+    {
+        _invalid.Remove(key);
+        if (!_text.TryGetValue(key, out var t)) return;
+        var f = BiaFields.Get(key);
+        if (Parse(t, f) is not { } v || v < f.Min || v > f.Max) _invalid.Add(key);
+    }
+
+    /// <summary>Valore per il campo: senza «,0» inutili (92 e non 92,0).</summary>
+    static string InputText(BiaField f, double v)
+    {
+        var t = f.Format(v);
+        return f.Decimals > 0 && Math.Abs(v - Math.Round(v)) < 1e-9 ? t[..t.LastIndexOf(',')] : t;
+    }
+
+    /// <summary>Numero scritto all'italiana o all'inglese: «15,2», «15.2», «1.676» (migliaia) o «1676».</summary>
+    static double? Parse(string s, BiaField f)
+    {
+        s = s.Replace(" ", "").Replace("\u00A0", "");
+        if (s.Length == 0) return null;
+        if (s.Contains(',')) s = s.Replace(".", "").Replace(',', '.');
+        else if (f.Min >= 100 && System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d{1,3}(\.\d{3})+$")) s = s.Replace(".", "");
+        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : null;
+    }
+
+    Dictionary<string, double> CurrentValues()
+    {
+        var d = new Dictionary<string, double>();
+        foreach (var (k, t) in _text)
+            if (!_invalid.Contains(k) && Parse(t, BiaFields.Get(k)) is { } v) d[k] = v;
+        return d;
+    }
+
+    async Task Scan(ScanSource source)
+    {
+        _scanning = true;
+        _scanMsg = null;
+        _scanStatus = source == ScanSource.Camera ? "Apro la fotocamera…" : "Scegli il file…";
+        StateHasChanged();
+        try
+        {
+            var progress = new Progress<string>(s => { _scanStatus = s; _ = InvokeAsync(StateHasChanged); });
+            var scan = await Scanner.ScanAsync(source, progress);
+            if (scan is null) return;
+            var result = scan.Layout is { Count: > 0 } layout ? BiaParser.Parse(layout, S.Today) : BiaParser.Parse(scan.Rows, S.Today);
+            var added = 0;
+            foreach (var (k, v) in result.Values)
+            {
+                if (_text.ContainsKey(k)) continue;
+                _text[k] = InputText(BiaFields.Get(k), v);
+                _fromOcr.Add(k);
+                Validate(k);
+                added++;
+            }
+            _ocrRows = _ocrRows.Count > 0 ? _ocrRows.Append("— — —").Concat(scan.Rows).ToList() : scan.Rows;
+            _source = scan.Kind;
+            var dateText = "";
+            if (result.Date is { } d && IsNew && d != _date)
+            {
+                _date = d;
+                dateText = $" Data dell'esame trovata: {d.ToString("d MMMM yyyy", Fmt.It)}.";
+            }
+            var pages = scan.Pages == 1 ? "" : $" ({scan.Pages} pagine)";
+            _scanOk = added > 0;
+            _scanMsg = scan.Rows.Count == 0
+                ? "Non ho trovato testo nell'immagine. Riprova con una foto più vicina, dritta e senza riflessi."
+                : added == 0 && result.Values.Count > 0
+                    ? $"Letto{pages}: i valori riconosciuti erano già nei campi.{dateText}"
+                    : added == 0
+                        ? $"Ho letto {scan.Rows.Count} righe di testo{pages} ma nessun valore riconoscibile. Apri «Testo letto» per vedere cosa è uscito, oppure scrivi i valori a mano."
+                        : $"Trovati {added} valori{pages}.{dateText} Controllali con il referto e correggi quelli sbagliati prima di salvare; se c'è un'altra pagina, leggi anche quella.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            _scanOk = false;
+            _scanMsg = ex is InvalidOperationException ? ex.Message : "Lettura non riuscita: " + ex.Message;
+        }
+        finally
+        {
+            _scanning = false;
+            _scanStatus = null;
+        }
+    }
+
+    void Save()
+    {
+        foreach (var k in _text.Keys.ToList()) Validate(k);
+        if (_invalid.Count > 0)
+        {
+            _saveMsg = "Alcuni valori sono fuori misura (evidenziati in rosso): correggili o cancellali.";
+            return;
+        }
+        var values = CurrentValues();
+        if (values.Count == 0 && string.IsNullOrWhiteSpace(_note))
+        {
+            _saveMsg = "Scrivi almeno un valore (o leggili dal referto).";
+            return;
+        }
+        if (_date > S.Today)
+        {
+            _saveMsg = "La data è nel futuro.";
+            return;
+        }
+        var m = _item ?? new BiaMeasurement { Created = State.Now };
+        m.Date = _date;
+        m.Values = values;
+        m.Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim();
+        m.Source = _source;
+        var text = string.Join("\n", _ocrRows);
+        m.OcrText = text.Length == 0 ? null : text.Length > 12000 ? text[..12000] : text;
+        State.SaveBia(m);
+        Nav.NavigateTo("bia");
+    }
+
+    void Delete()
+    {
+        if (_item is null) return;
+        State.DeleteBia(_item.Id);
+        Nav.NavigateTo("bia");
+    }
+}

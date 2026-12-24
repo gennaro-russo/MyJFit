@@ -1,0 +1,19 @@
+@typeparam T
+<div class="pf-seg @(Small ? "pf-seg-sm" : "")" role="radiogroup" aria-label="@Label">
+    @foreach (var o in Options)
+    {
+        var selected = EqualityComparer<T>.Default.Equals(o.Value, Value);
+        <button type="button" role="radio" aria-checked="@(selected ? "true" : "false")" class="@(selected ? "on" : "")"
+                @onclick="() => Select(o.Value)">@o.Text</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public bool Small { get; set; }
+    [Parameter] public IReadOnlyList<(T Value, string Text)> Options { get; set; } = Array.Empty<(T, string)>();
+    [Parameter] public T Value { get; set; } = default!;
+    [Parameter] public EventCallback<T> ValueChanged { get; set; }
+
+    Task Select(T v) => ValueChanged.InvokeAsync(v);
+}

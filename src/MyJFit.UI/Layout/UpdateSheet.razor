@@ -1,0 +1,50 @@
+@inherits PfComponent
+
+@if (State.UpdateSheetOpen && State.PendingUpdate is { } u)
+{
+    <div class="pf-scrim" @onclick="Close"></div>
+    <section class="pf-sheet" role="dialog" aria-modal="true" aria-labelledby="upd-title">
+        <div class="pf-sheet-grip"></div>
+        <h2 id="upd-title">Aggiornamento disponibile</h2>
+        <p class="pf-muted">MyJFit @u.Version · hai la @State.Updates.Version</p>
+        @if (!string.IsNullOrWhiteSpace(u.Notes))
+        {
+            <div class="pf-notes">
+                <h3>Novità</h3>
+                <p>@u.Notes</p>
+            </div>
+        }
+        @if (State.UpdateProgress is { } p)
+        {
+            <div class="pf-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@((int)(p * 100))">
+                <div class="pf-progress-bar" style="width:@((p * 100).ToString("0", CultureInfo.InvariantCulture))%"></div>
+            </div>
+            <p class="pf-muted pf-center">Scarico l'aggiornamento… @((int)(p * 100))%</p>
+            <div class="pf-actions">
+                <button class="pf-btn pf-btn-ghost" @onclick="State.CancelUpdate">Annulla</button>
+            </div>
+        }
+        else
+        {
+            @if (State.UpdateMessage is { } m)
+            {
+                <p class="pf-callout pf-callout-info">@m</p>
+            }
+            <div class="pf-actions">
+                <button class="pf-btn pf-btn-ghost" @onclick="Close">Più tardi</button>
+                <button class="pf-btn pf-btn-primary" @onclick="Install"><Icon Name="download" Size="20" />Aggiorna</button>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    void Close()
+    {
+        if (State.UpdateProgress is not null) return;
+        State.UpdateSheetOpen = false;
+        StateHasChanged();
+    }
+
+    Task Install() => State.InstallUpdateAsync();
+}

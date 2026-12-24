@@ -1,0 +1,124 @@
+@page "/allenamenti"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var list = s.Workouts.Where(Filter).ToList();
+    var longRuns = s.Workouts.Where(w => w.IsLongRun && w.HasHr).OrderBy(w => w.Workout.Start).TakeLast(6).ToList();
+    static DateOnly Monday(DateTimeOffset t) => WeightAnalysis.MondayOf(DateOnly.FromDateTime(t.LocalDateTime));
+    // Doppioni e nascosti: in fondo alla loro settimana, senza contarli.
+    var hidden = s.Hidden.Where(w => Matches(w.Kind)).ToLookup(w => Monday(w.Start));
+    var byWeek = list.ToLookup(w => Monday(w.Workout.Start));
+    var weeks = byWeek.Select(g => g.Key).Concat(hidden.Select(g => g.Key)).Distinct()
+        .OrderByDescending(m => m).Take(_weeks).ToList();
+}
+
+<PageHeader Title="Allenamenti" Subtitle="Corse e camminate registrate dalla band">
+    <Actions>
+        <InfoButton Topic="allenamenti" Label="allenamenti" />
+        <a class="pf-iconbtn" href="record#corsa" aria-label="Record"><Icon Name="trophy" /></a>
+        <PdfShareButton Build="() => PdfReports.Allenamenti(S, _kind, _weeks)" Label="Condividi gli allenamenti in PDF" />
+    </Actions>
+</PageHeader>
+
+@if (longRuns.Count >= 2)
+{
+    <section class="pf-card">
+        <div class="pf-card-head">
+            <h2>Corse lunghe<InfoButton Topic="corse-lunghe" Label="corse lunghe" /></h2>
+            <span class="pf-muted">una dopo l'altra</span>
+        </div>
+        <div id="pdf-att-long"><LongRunChart Runs="longRuns" Profile="s.Profile" /></div>
+        @{ var cmp = WorkoutAnalysis.CompareWithPrevious(longRuns[^1], longRuns); }
+        @if (cmp is not null)
+        {
+            <div class="pf-compare">
+                <span class="pf-kv-label">Rispetto al lungo precedente</span>
+                <ul>
+                    @if (cmp.AvgHrDelta is { } dh)
+                    {
+                        <li class="@(dh <= 0 ? "good" : "warn")">FC media @Fmt.Delta(dh, 0) bpm</li>
+                    }
+                    <li class="@(cmp.MinutesAboveDelta <= 0 ? "good" : "warn")">sopra @s.Profile.AnaerobicFrom: @Fmt.Delta(cmp.MinutesAboveDelta, 0) min</li>
+                    @if (cmp.First10KmDelta is { } dt)
+                    {
+                        <li class="@(dt <= 0 ? "good" : "")">primi 10 km: @Fmt.Signed(dt / 60, "0.0") min</li>
+                    }
+                    else if (cmp.PaceDelta is { } dp)
+                    {
+                        <li class="@(dp <= 0 ? "good" : "")">passo: @Fmt.Signed(dp * 60, "0") s/km</li>
+                    }
+                </ul>
+            </div>
+        }
+    </section>
+}
+
+<Segmented T="string" Label="Tipo" Options="Kinds" Value="_kind" ValueChanged="v => _kind = v" />
+
+@if (weeks.Count == 0)
+{
+    <section class="pf-card">
+        <p class="pf-empty">
+            Nessun allenamento. Controlla in Mi Fitness che la condivisione con Health Connect sia attiva per gli allenamenti,
+            poi tocca «Aggiorna dati» nella schermata Oggi.
+        </p>
+    </section>
+}
+
+@foreach (var monday in weeks)
+{
+    var g = byWeek[monday].ToList();
+    var away = hidden[monday].ToList();
+    var busyDays = g.GroupBy(w => w.Workout.Start.LocalDateTime.Date).Where(d => d.Count() > 1).Select(d => d.Key).ToHashSet();
+    var walks = g.Count(w => w.IsLunchWalk);
+    var runKm = g.Where(w => w.Workout.Kind == WorkoutKind.Run).Sum(w => w.Workout.DistanceKm ?? 0);
+    <section class="pf-week-group">
+        <div class="pf-week-head">
+            <h2>@Fmt.Week(monday)</h2>
+            <span class="pf-muted">
+                camminate a pranzo @walks/@s.Profile.LunchWalkTarget@(runKm > 0 ? $" · corsa {Fmt.Km(runKm)} km" : "")
+            </span>
+        </div>
+        <div class="pf-card pf-card-list">
+            @foreach (var w in g)
+            {
+                <a class="pf-card-row" href="@($"allenamenti/{Uri.EscapeDataString(w.Workout.Id)}")">
+                    <WorkoutRow Stats="w" ShowDate="true" ShowTime="@busyDays.Contains(w.Workout.Start.LocalDateTime.Date)" />
+                    <Icon Name="chevron" Class="pf-chev" />
+                </a>
+            }
+            @if (away.Count > 0)
+            {
+                <details class="pf-dups">
+                    <summary>@WorkoutText.HiddenLabel(away)<Icon Name="chevron" Size="16" /></summary>
+                    @foreach (var d in away)
+                    {
+                        <DuplicateRow Workout="d" />
+                    }
+                    <p class="pf-muted pf-small">Non contano in settimane, record e statistiche. Tocca per vedere perché o per rimetterli.</p>
+                </details>
+            }
+        </div>
+    </section>
+}
+
+@if (weeks.Count > 0 && weeks.Count >= _weeks)
+{
+    <button class="pf-btn pf-btn-ghost pf-wide" @onclick="() => _weeks += 6">Settimane precedenti</button>
+}
+
+@code {
+    string _kind = "all";
+    int _weeks = 6;
+    static readonly (string, string)[] Kinds = { ("all", "Tutti"), ("run", "Corse"), ("walk", "Camminate") };
+
+    bool Filter(WorkoutStats w) => Matches(w.Workout.Kind);
+
+    bool Matches(WorkoutKind kind) => _kind switch
+    {
+        "run" => kind == WorkoutKind.Run,
+        "walk" => kind == WorkoutKind.Walk,
+        _ => true,
+    };
+}

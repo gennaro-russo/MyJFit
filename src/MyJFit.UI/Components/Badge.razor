@@ -1,0 +1,7 @@
+<span class="pf-badge pf-badge-@Kind">@if (IconName is not null) {<Icon Name="@IconName" Size="14" />}@ChildContent</span>
+
+@code {
+    [Parameter] public string Kind { get; set; } = "neutral";
+    [Parameter] public string? IconName { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

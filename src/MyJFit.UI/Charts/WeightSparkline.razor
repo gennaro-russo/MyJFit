@@ -1,0 +1,36 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    // Ultimi 14 giorni, oppure da quando ci sono le pesate (almeno una settimana): i punti riempiono il riquadro.
+    var start = Today.AddDays(-13);
+    if (Report.Daily.Count > 0 && Report.Daily[0].Date.AddDays(-1) > start) start = Report.Daily[0].Date.AddDays(-1);
+    if (Today.DayNumber - start.DayNumber < 6) start = Today.AddDays(-6);
+    var span = Today.DayNumber - start.DayNumber + 1;
+    var pts = Report.Daily.Where(d => d.Date >= start).ToList();
+    var tr = Report.Trend.Where(t => t.Date >= start).ToList();
+}
+@if (pts.Count < 3)
+{
+    <p class="pf-muted pf-small">Poche pesate negli ultimi giorni</p>
+}
+else if (tr.Count >= 2)
+{
+    var (lo, hi) = YDomain(pts.Select(p => p.Kg).Concat(tr.Select(t => t.Kg)), 0, 0.08, 1.0, 0.1);
+    var ppd = (SW - 2 * M) / span;
+    double X(DateOnly d) => M + (d.DayNumber - start.DayNumber + 0.5) * ppd;
+    double Y(double v) => SH - M - (v - lo) / (hi - lo) * (SH - 2 * M);
+    <svg class="pf-svg" width="@F2(SW)" height="@F2(SH)" viewBox="0 0 @SW @SH" role="img" aria-label="@($"Peso degli ultimi {span} giorni con la tendenza, da {Fmt.Kg(pts[0].Kg)} a {Fmt.Kg(pts[^1].Kg)} kg")">
+        @foreach (var p in pts)
+        {
+            <circle class="pf-point-s" cx="@F2(X(p.Date))" cy="@F2(Y(p.Kg))" r="2" />
+        }
+        <path class="pf-trend" d="@Line(tr.Select(t => (X(t.Date), Y(t.Kg))))" />
+        <circle class="pf-end" cx="@F2(X(tr[^1].Date))" cy="@F2(Y(tr[^1].Kg))" r="4" />
+    </svg>
+}
+
+@code {
+    [Parameter, EditorRequired] public WeightReport Report { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    const double SW = 150, SH = 56, M = 6;
+}

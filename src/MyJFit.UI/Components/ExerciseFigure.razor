@@ -1,0 +1,37 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<button type="button" class="pf-figure @(Large ? "is-large" : "")" @onclick="Toggle" aria-label="@(_playing ? "Metti in pausa l'animazione" : "Avvia l'animazione")">
+    <svg @ref="_svg" viewBox="0 0 320 200" role="img" aria-label="@($"Animazione: {Label}")"></svg>
+    <span class="pf-figure-state">@(_playing ? "" : "In pausa")</span>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public string AnimationId { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public bool Large { get; set; }
+    ElementReference _svg;
+    string? _mounted;
+    bool _playing = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mounted == AnimationId) return;
+        _mounted = AnimationId;
+        try { _playing = await JS.InvokeAsync<bool>("PF.ex.mount", _svg, AnimationId, true); }
+        catch { /* anteprima senza JS o pagina in chiusura */ }
+        if (!firstRender) StateHasChanged();
+    }
+
+    async Task Toggle()
+    {
+        try { _playing = await JS.InvokeAsync<bool>("PF.ex.toggle", _svg); }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("PF.ex.unmount", _svg); }
+        catch { }
+    }
+}

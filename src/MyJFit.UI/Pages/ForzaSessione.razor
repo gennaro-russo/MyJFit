@@ -1,0 +1,299 @@
+@page "/forza/{Code}"
+@inherits PfComponent
+
+@if (_session is null)
+{
+    <PageHeader Title="Forza" Back="forza" />
+    <section class="pf-card"><p class="pf-empty">Sessione non trovata.</p></section>
+}
+else if (_phase == Phase.Overview)
+{
+    <PageHeader Title="@_session.Title" Subtitle="@_session.Focus" Back="forza" />
+
+    <section class="pf-card">
+        <p>@_session.Format</p>
+        <div class="pf-rounds">
+            <span class="pf-kv-label">Giri</span>
+            <div class="pf-stepper">
+                <button class="pf-iconbtn" @onclick="() => _rounds = Math.Max(1, _rounds - 1)" aria-label="Un giro in meno"><Icon Name="minus" /></button>
+                <span class="pf-stepper-value">@_rounds</span>
+                <button class="pf-iconbtn" @onclick="() => _rounds = Math.Min(6, _rounds + 1)" aria-label="Un giro in più"><Icon Name="plus" /></button>
+            </div>
+            <span class="pf-muted">consigliati: @StrengthProgram.RoundsFor(_session.Code, S.Today)</span>
+        </div>
+        <button class="pf-btn pf-btn-primary pf-wide" @onclick="Start"><Icon Name="play" Size="20" />Allenamento guidato</button>
+    </section>
+
+    <section class="pf-card">
+        <details class="pf-details">
+            <summary>Riscaldamento · 5 minuti</summary>
+            <ol class="pf-steps">
+                @foreach (var (name, dose) in StrengthProgram.WarmUp)
+                {
+                    <li><strong>@name</strong> — @dose</li>
+                }
+            </ol>
+        </details>
+    </section>
+
+    @for (var k = 0; k < _session.Exercises.Length; k++)
+    {
+        var ex = _session.Exercises[k];
+        <article class="pf-card pf-exercise">
+            <div class="pf-exercise-head">
+                <span class="pf-exercise-num">@(_session.Code)@(k + 1)</span>
+                <h2>@ex.Name</h2>
+                <span class="pf-exercise-dose">@ex.Dose</span>
+            </div>
+            <ExerciseFigure AnimationId="@ex.AnimationId" Label="@ex.Name" />
+            @if (ex.View is not null)
+            {
+                <p class="pf-muted">@ex.View</p>
+            }
+            <ul class="pf-bullets">
+                @foreach (var c in ex.Cues)
+                {
+                    <li>@c</li>
+                }
+            </ul>
+            @if (ex.Easier is not null)
+            {
+                <p class="pf-note"><strong>Più facile:</strong> @ex.Easier</p>
+            }
+            @if (ex.Harder is not null)
+            {
+                <p class="pf-note"><strong>Più difficile:</strong> @ex.Harder</p>
+            }
+        </article>
+    }
+}
+else
+{
+    var ex = _session.Exercises[_index];
+    var next = NextExercise();
+    <div class="pf-guided">
+        <header class="pf-guided-head">
+            <button class="pf-iconbtn" @onclick="Stop" aria-label="Termina"><Icon Name="skip" /></button>
+            <div>
+                <strong>@_session.Title</strong>
+                <span class="pf-muted">giro @_round di @_rounds · @Fmt.Clock((State.Now - _startedAt).TotalSeconds)</span>
+            </div>
+            <span></span>
+        </header>
+
+        @switch (_phase)
+        {
+            case Phase.Work:
+                <div class="pf-guided-body">
+                    <span class="pf-kv-label">Esercizio @(_index + 1) di @_session.Exercises.Length</span>
+                    <h1>@ex.Name</h1>
+                    <ExerciseFigure AnimationId="@ex.AnimationId" Label="@ex.Name" Large="true" />
+                    @if (ex.WorkSec is not null)
+                    {
+                        <div class="pf-timer">@_remaining</div>
+                        <p class="pf-muted pf-center">secondi</p>
+                    }
+                    else
+                    {
+                        <div class="pf-timer pf-timer-text">@ex.Dose</div>
+                    }
+                    <ul class="pf-bullets">
+                        @foreach (var c in ex.Cues)
+                        {
+                            <li>@c</li>
+                        }
+                    </ul>
+                </div>
+                <div class="pf-guided-actions">
+                    @if (ex.WorkSec is not null)
+                    {
+                        <button class="pf-btn pf-btn-ghost" @onclick="TogglePause"><Icon Name="@(_paused ? "play" : "pause")" Size="20" />@(_paused ? "Riprendi" : "Pausa")</button>
+                        <button class="pf-btn" @onclick="Advance">Avanti</button>
+                    }
+                    else
+                    {
+                        <button class="pf-btn pf-btn-primary pf-wide" @onclick="Advance"><Icon Name="check" Size="20" />Fatto</button>
+                    }
+                </div>
+                break;
+
+            case Phase.Rest:
+            case Phase.RoundRest:
+                <div class="pf-guided-body">
+                    <span class="pf-kv-label">@(_phase == Phase.RoundRest ? "Recupero tra i giri" : "Pausa")</span>
+                    <div class="pf-timer">@_remaining</div>
+                    @if (next is not null)
+                    {
+                        <p class="pf-center">Prossimo: <strong>@next.Name</strong> · @next.Dose</p>
+                        <ExerciseFigure AnimationId="@next.AnimationId" Label="@next.Name" />
+                    }
+                </div>
+                <div class="pf-guided-actions">
+                    <button class="pf-btn pf-btn-ghost" @onclick="() => _remaining += 15">+15 s</button>
+                    <button class="pf-btn pf-btn-primary" @onclick="Advance">Salta la pausa</button>
+                </div>
+                break;
+
+            case Phase.Done:
+                <div class="pf-guided-body pf-center">
+                    <Icon Name="good" Size="56" Class="pf-done-icon" />
+                    <h1>Fatto!</h1>
+                    <p>@_rounds giri di @_session.Title in @Fmt.DurationShort(_elapsedSec / 60.0).</p>
+                </div>
+                <div class="pf-guided-actions">
+                    @if (_saved)
+                    {
+                        <a class="pf-btn pf-btn-primary pf-wide" href="forza">Torna a Forza</a>
+                    }
+                    else
+                    {
+                        <button class="pf-btn pf-btn-primary pf-wide" @onclick="Save">Salva nel registro</button>
+                    }
+                </div>
+                break;
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    enum Phase { Overview, Work, Rest, RoundRest, Done }
+
+    StrengthSession? _session;
+    Phase _phase = Phase.Overview;
+    int _rounds, _round, _index, _remaining, _elapsedSec;
+    bool _paused, _saved;
+    DateTimeOffset _startedAt;
+    System.Threading.Timer? _timer;
+
+    protected override void OnParametersSet()
+    {
+        if (_session?.Code == Code) return;
+        _session = StrengthProgram.ByCode(Code);
+        _rounds = StrengthProgram.RoundsFor(Code, S.Today);
+        _phase = Phase.Overview;
+    }
+
+    void Start()
+    {
+        _round = 1;
+        _index = 0;
+        _saved = false;
+        _startedAt = State.Now;
+        _screen ??= State.KeepScreenOn();
+        BeginWork();
+        _timer ??= new System.Threading.Timer(_ => _ = InvokeAsync(Tick), null, 1000, 1000);
+        _ = JS.InvokeVoidAsync("PF.scrollTop");
+    }
+
+    void BeginWork()
+    {
+        _phase = Phase.Work;
+        _paused = false;
+        _remaining = _session!.Exercises[_index].WorkSec ?? 0;
+    }
+
+    void Tick()
+    {
+        if (_paused || _phase is Phase.Overview or Phase.Done) return;
+        if (_phase == Phase.Work && _session!.Exercises[_index].WorkSec is null)
+        {
+            StateHasChanged();
+            return;
+        }
+        _remaining--;
+        if (_remaining <= 3 && _remaining > 0) State.Platform.Vibrate(60);
+        if (_remaining <= 0)
+        {
+            State.Platform.Vibrate(400);
+            Advance();
+            return;
+        }
+        StateHasChanged();
+    }
+
+    void Advance()
+    {
+        var s = _session!;
+        switch (_phase)
+        {
+            case Phase.Work:
+                var lastInRound = _index == s.Exercises.Length - 1;
+                if (lastInRound && _round == _rounds)
+                {
+                    Finish();
+                    break;
+                }
+                _phase = lastInRound ? Phase.RoundRest : Phase.Rest;
+                _remaining = lastInRound ? s.RestBetweenRoundsSec : s.RestBetweenSec;
+                break;
+            case Phase.Rest:
+                _index++;
+                BeginWork();
+                break;
+            case Phase.RoundRest:
+                _round++;
+                _index = 0;
+                BeginWork();
+                break;
+        }
+        StateHasChanged();
+    }
+
+    ExerciseRef? NextExercise()
+    {
+        if (_session is null) return null;
+        if (_phase == Phase.RoundRest) return new(_session.Exercises[0]);
+        if (_phase == Phase.Rest && _index + 1 < _session.Exercises.Length) return new(_session.Exercises[_index + 1]);
+        return null;
+    }
+
+    sealed record ExerciseRef(Exercise E)
+    {
+        public string Name => E.Name;
+        public string Dose => E.Dose;
+        public string AnimationId => E.AnimationId;
+    }
+
+    void TogglePause() => _paused = !_paused;
+
+    void Finish()
+    {
+        _elapsedSec = (int)(State.Now - _startedAt).TotalSeconds;
+        _phase = Phase.Done;
+        ReleaseScreen();
+    }
+
+    IDisposable? _screen;
+
+    void ReleaseScreen()
+    {
+        _screen?.Dispose();
+        _screen = null;
+    }
+
+    void Stop()
+    {
+        if (_phase == Phase.Done || _round > 1 || _index > 0)
+        {
+            Finish();
+            return;
+        }
+        _phase = Phase.Overview;
+        ReleaseScreen();
+    }
+
+    void Save()
+    {
+        State.LogStrength(_session!.Code, _round, _elapsedSec);
+        _saved = true;
+    }
+
+    public override void Dispose()
+    {
+        _timer?.Dispose();
+        ReleaseScreen();
+        base.Dispose();
+    }
+}

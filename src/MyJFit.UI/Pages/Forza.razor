@@ -1,0 +1,92 @@
+@page "/forza"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var next = s.Plan.SelectMany(d => d.Items)
+        .Where(i => i.Activity is Activity.StrengthA or Activity.StrengthC or Activity.RainCircuit && i.Status == PlanStatus.Planned && i.Date >= s.Today)
+        .OrderBy(i => i.Date).FirstOrDefault();
+}
+
+<PageHeader Title="Forza" Subtitle="Corpo libero: una sedia robusta e un tappetino">
+    <Actions>
+        <InfoButton Topic="forza" Label="allenamento di forza" />
+        <PdfShareButton Build="() => PdfReports.Forza(S)" Label="Condividi forza e registro in PDF" />
+    </Actions>
+</PageHeader>
+
+@if (next is not null)
+{
+    var code = next.Activity switch { Activity.StrengthA => "A", Activity.StrengthC => "C", _ => "P" };
+    var session = StrengthProgram.ByCode(code)!;
+    <section class="pf-card pf-card-accent">
+        <span class="pf-kv-label">@(next.Date == s.Today ? "Oggi" : Fmt.WeekdayLong(next.Date))</span>
+        <h2>@session.Title · @session.Focus</h2>
+        <p class="pf-muted">@StrengthProgram.RoundsFor(code, next.Date) giri · @session.Exercises.Length esercizi</p>
+        <div class="pf-actions">
+            <a class="pf-btn pf-btn-primary" href="@($"forza/{code}")"><Icon Name="play" Size="20" />Inizia</a>
+        </div>
+    </section>
+}
+
+<div class="pf-session-list">
+    @foreach (var session in StrengthProgram.All)
+    {
+        <a class="pf-card pf-card-link" href="@($"forza/{session.Code}")">
+            <div class="pf-card-head">
+                <h2>@session.Title</h2>
+                <Icon Name="chevron" Class="pf-chev" />
+            </div>
+            <p>@session.Focus</p>
+            <p class="pf-muted">@session.Exercises.Length esercizi · @StrengthProgram.RoundsFor(session.Code, s.Today) giri</p>
+        </a>
+    }
+</div>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Riscaldamento</h2><span class="pf-muted">5 minuti, sempre</span></div>
+    <ol class="pf-steps">
+        @foreach (var (name, dose) in StrengthProgram.WarmUp)
+        {
+            <li><strong>@name</strong> — @dose</li>
+        }
+    </ol>
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Registro</h2></div>
+    @if (s.Logs.Count == 0)
+    {
+        <p class="pf-empty">Nessuna sessione registrata. A fine allenamento guidato tocca «Salva nel registro».</p>
+    }
+    else
+    {
+        <ul class="pf-list">
+            @foreach (var log in s.Logs.Take(12))
+            {
+                <li class="pf-list-row">
+                    <div>
+                        <strong>@(StrengthProgram.ByCode(log.SessionCode)?.Title ?? log.SessionCode)</strong>
+                        <span class="pf-muted">@Fmt.DateTime(log.Time)</span>
+                    </div>
+                    <div class="pf-list-end">
+                        <span>@log.Rounds giri</span>
+                        <span class="pf-muted">@Fmt.DurationShort(log.DurationSec / 60.0)</span>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Regole</h2></div>
+    <ul class="pf-bullets">
+        <li>Due sessioni a settimana, A e C, con almeno un giorno di pausa in mezzo. Mai il venerdì: il sabato c'è il lungo.</li>
+        <li>Se piove a pranzo, la forza del giorno prende il posto della camminata; se non è giorno di forza, c'è il circuito pioggia.</li>
+        @foreach (var r in StrengthProgram.Rules)
+        {
+            <li>@r</li>
+        }
+    </ul>
+</section>

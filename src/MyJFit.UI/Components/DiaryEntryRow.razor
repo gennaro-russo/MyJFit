@@ -1,0 +1,193 @@
+@inject AppState State
+@{
+    var n = NutritionMath.Of(Entry, Foods);
+    var dish = Entry.DishId is { } did ? Dishes.FirstOrDefault(d => d.Id == did) : null;
+    var changed = dish is not null && !Same(dish.Items, Entry.Items);
+    var meta = new List<string>();
+    if (Entry.Time is { } t) meta.Add(t.ToString("HH:mm"));
+    var onlyKcal = Entry.Items.Count == 0 && Entry.Quick is { Protein: null, Carbs: null, Fat: null };
+    if (!onlyKcal) meta.Add($"P {Fmt.N(n.Protein)} · C {Fmt.N(n.Carbs)} · G {Fmt.N(n.Fat)}");
+    if (Entry.Quick is not null) meta.Add("stima");
+    if (changed) meta.Add("modificato");
+}
+<div class="pf-entry @(_open ? "is-open" : "") @(Entry.IsExtra ? "is-extra" : "")">
+    <button type="button" class="pf-entry-head" @onclick="() => _open = !_open" aria-expanded="@(_open ? "true" : "false")">
+        <span class="pf-entry-name">
+            <span>@Entry.Name</span>
+            <small>@if (Entry.OffPlan && Entry.Meal != Meal.Extra)
+                {
+                    <em class="pf-extra-tag">fuori programma</em>
+                }@string.Join(" · ", meta)</small>
+        </span>
+        <strong>@Fmt.N(n.Kcal) kcal</strong>
+        <Icon Name="chevron" Size="18" Class="pf-entry-chev" />
+    </button>
+    @if (_open)
+    {
+        <div class="pf-entry-body">
+            @if (Entry.Meal == Meal.Extra)
+            {
+                <label class="pf-time-row">
+                    <span>Ora</span>
+                    <input type="time" value="@(Entry.Time?.ToString("HH:mm") ?? "")" @onchange="SetTime" aria-label="Ora in cui l'hai mangiato" />
+                </label>
+            }
+            @if (Entry.Quick is { } q)
+            {
+                <div class="pf-portion">
+                    <div class="pf-portion-name">
+                        <span>Stima a occhio</span>
+                        <small>@(q.Protein is null && q.Carbs is null && q.Fat is null ? "solo calorie" : $"P {Fmt.N(q.Protein ?? 0)} · C {Fmt.N(q.Carbs ?? 0)} · G {Fmt.N(q.Fat ?? 0)}")</small>
+                    </div>
+                    <label class="pf-qty">
+                        <input type="number" inputmode="decimal" min="0" step="any" value="@Math.Round(q.Kcal).ToString(System.Globalization.CultureInfo.InvariantCulture)" @onchange="SetQuickKcal" aria-label="Calorie stimate" />
+                        <span>kcal</span>
+                    </label>
+                    <button type="button" class="pf-iconbtn pf-iconbtn-sm" aria-label="Togli la stima" @onclick="RemoveQuick"><Icon Name="skip" Size="18" /></button>
+                </div>
+            }
+            @for (var i = 0; i < Entry.Items.Count; i++)
+            {
+                var idx = i;
+                var p = Entry.Items[i];
+                <PortionRow Portion="p" Food="@(Foods.TryGetValue(p.FoodId, out var f) ? f : null)"
+                            OnChange="np => Update(idx, np)" OnRemove="() => Remove(idx)" />
+            }
+            <div class="pf-entry-actions">
+                <button type="button" class="pf-chip" @onclick="() => _picker = true"><Icon Name="plus" Size="16" />Ingrediente</button>
+                @if (Entry.Meal != Meal.Extra)
+                {
+                    <button type="button" class="pf-chip @(Entry.OffPlan ? "pf-chip-on" : "")" aria-pressed="@(Entry.OffPlan ? "true" : "false")" @onclick="ToggleOffPlan">
+                        <Icon Name="@(Entry.OffPlan ? "check" : "plus")" Size="16" />Fuori programma
+                    </button>
+                }
+                @if (changed)
+                {
+                    <button type="button" class="pf-chip" @onclick="() => UpdateDish(dish!)"><Icon Name="check" Size="16" />Aggiorna «@dish!.Name»</button>
+                }
+                @if (Entry.Items.Count > 0)
+                {
+                    <button type="button" class="pf-chip" @onclick="() => StartSaveAs(dish)"><Icon Name="copy" Size="16" />Salva come piatto</button>
+                }
+                <button type="button" class="pf-chip pf-chip-danger" @onclick="Delete"><Icon Name="trash" Size="16" />Elimina</button>
+            </div>
+            @if (_saveAs)
+            {
+                <div class="pf-inline-form">
+                    <input type="text" @bind="_saveName" aria-label="Nome del nuovo piatto" placeholder="Nome del piatto" />
+                    <button type="button" class="pf-btn pf-btn-primary" disabled="@string.IsNullOrWhiteSpace(_saveName)" @onclick="SaveAsDish">Salva</button>
+                </div>
+            }
+            @if (_msg is not null)
+            {
+                <p class="pf-muted pf-small">@_msg</p>
+            }
+        </div>
+    }
+</div>
+<FoodPicker Open="_picker" Title="@($"Aggiungi a «{Entry.Name}»")" AllowDishes="false" OnFood="AddItem" OnItems="AddItems" OnClose="() => _picker = false" />
+
+@code {
+    [Parameter, EditorRequired] public DiaryEntry Entry { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyDictionary<long, Food> Foods { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<Dish> Dishes { get; set; } = default!;
+
+    bool _open;
+    bool _picker;
+    bool _saveAs;
+    string? _saveName;
+    string? _msg;
+
+    static bool Same(List<Portion> a, List<Portion> b) =>
+        a.Count == b.Count && a.Zip(b).All(x => x.First.FoodId == x.Second.FoodId && Math.Abs(x.First.Grams - x.Second.Grams) < 0.01);
+
+    void Save() => State.Store.SaveDiaryEntry(Entry);
+
+    void SaveOrDelete()
+    {
+        if (Entry.Items.Count == 0 && Entry.Quick is null) State.Store.DeleteDiaryEntry(Entry.Id);
+        else Save();
+    }
+
+    void Update(int i, Portion p)
+    {
+        Entry.Items[i] = p;
+        Save();
+    }
+
+    void Remove(int i)
+    {
+        Entry.Items.RemoveAt(i);
+        SaveOrDelete();
+    }
+
+    void AddItem((Food food, Portion portion) x)
+    {
+        _picker = false;
+        Entry.Items.Add(x.portion);
+        Save();
+    }
+
+    void AddItems((string name, List<Portion> items) x)
+    {
+        _picker = false;
+        Entry.Items.AddRange(x.items);
+        Save();
+    }
+
+    void ToggleOffPlan()
+    {
+        Entry.OffPlan = !Entry.OffPlan;
+        Save();
+    }
+
+    void SetTime(ChangeEventArgs e)
+    {
+        Entry.Time = TimeOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : null;
+        Save();
+    }
+
+    void SetQuickKcal(ChangeEventArgs e)
+    {
+        if (Entry.Quick is null) return;
+        if (double.TryParse((e.Value?.ToString() ?? "").Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 0)
+        {
+            Entry.Quick.Kcal = v;
+            Save();
+        }
+    }
+
+    void RemoveQuick()
+    {
+        Entry.Quick = null;
+        SaveOrDelete();
+    }
+
+    void UpdateDish(Dish dish)
+    {
+        dish.Items = Entry.Items.ToList();
+        State.Store.SaveDish(dish);
+        _msg = $"«{dish.Name}» aggiornato: da domani lo carichi già così.";
+    }
+
+    void StartSaveAs(Dish? dish)
+    {
+        _saveAs = true;
+        _saveName = dish is null ? Entry.Name : Entry.Name + " (variante)";
+    }
+
+    void SaveAsDish()
+    {
+        var name = (_saveName ?? "").Trim();
+        if (name.Length == 0) return;
+        var dish = new Dish { Name = name, DefaultMeal = Entry.Meal, Items = Entry.Items.ToList() };
+        State.Store.SaveDish(dish);
+        Entry.DishId = dish.Id;
+        Entry.Name = name;
+        Save();
+        _saveAs = false;
+        _msg = $"Salvato tra i tuoi piatti come «{name}».";
+    }
+
+    void Delete() => State.Store.DeleteDiaryEntry(Entry.Id);
+}

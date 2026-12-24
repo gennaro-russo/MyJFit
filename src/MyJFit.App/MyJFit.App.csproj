@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+    <PropertyGroup>
+        <TargetFrameworks>net10.0-android</TargetFrameworks>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>MyJFit.App</RootNamespace>
+        <UseMaui>true</UseMaui>
+        <SingleProject>true</SingleProject>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnableDefaultCssItems>false</EnableDefaultCssItems>
+        <Nullable>enable</Nullable>
+        <MauiXamlInflator>SourceGen</MauiXamlInflator>
+
+        <ApplicationTitle>MyJFit</ApplicationTitle>
+        <ApplicationId>it.pesoforma.app</ApplicationId>
+        <!-- A ogni versione pubblicata: aumenta entrambi (il numero di build decide l'aggiornamento automatico) -->
+        <ApplicationDisplayVersion>1.8.4</ApplicationDisplayVersion>
+        <ApplicationVersion>15</ApplicationVersion>
+
+        <!-- Health Connect richiede Android 9 (API 28) o successivo -->
+        <SupportedOSPlatformVersion>28.0</SupportedOSPlatformVersion>
+        <NoWarn>$(NoWarn);NU1608;NU1903;XA4218</NoWarn>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <AndroidPackageFormat>apk</AndroidPackageFormat>
+        <RuntimeIdentifiers>android-arm64;android-arm</RuntimeIdentifiers>
+        <RunAOTCompilation>false</RunAOTCompilation>
+        <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+        <TrimMode>partial</TrimMode>
+    </PropertyGroup>
+
+    <!--
+      Firma fissa: tutti gli APK devono essere firmati con la stessa chiave, altrimenti Android rifiuta
+      l'aggiornamento. Chiave e password NON sono nel repository: stanno nella cartella firma\
+      (PesoForma.keystore e firma.props, con una copia di scorta altrove). Senza, l'APK esce con la chiave di debug.
+    -->
+    <Import Project="$(MSBuildThisFileDirectory)..\..\firma\firma.props" Condition="Exists('$(MSBuildThisFileDirectory)..\..\firma\firma.props')" />
+
+    <ItemGroup>
+        <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0F766E" />
+        <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0F766E" BaseSize="128,128" />
+        <MauiFont Include="Resources\Fonts\*" />
+        <MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\MyJFit.Core\MyJFit.Core.csproj" />
+        <ProjectReference Include="..\MyJFit.UI\MyJFit.UI.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+        <PackageReference Include="Xamarin.AndroidX.Health.Connect.ConnectClient" Version="1.1.0.4" />
+        <!-- Lettura del testo dalle foto (referti BIA), tutta sul telefono: ML Kit con il modello incluso -->
+        <PackageReference Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.10" />
+        <!-- ML Kit porta Fragment 1.9: anche Fragment.Ktx deve essere 1.9 (dalla 1.9 le estensioni sono nel pacchetto principale) -->
+        <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.9.1" />
+        <!-- Health Connect 1.1.0.4 usa AndroidX più recenti di quelli di MAUI: li allineo qui -->
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" Version="2.11.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData.Core" Version="2.11.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Activity.Ktx" Version="1.13.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Collection.Ktx" Version="1.7.0" />
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.Process" Version="2.11.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime.Ktx" Version="2.11.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.Lifecycle.ViewModel.Ktx" Version="2.11.0.1" />
+        <PackageReference Include="Xamarin.AndroidX.SavedState.SavedState.Ktx" Version="1.5.0.1" />
+    </ItemGroup>
+
+</Project>

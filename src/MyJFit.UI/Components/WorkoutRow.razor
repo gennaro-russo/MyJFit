@@ -1,0 +1,67 @@
+@inject AppState State
+@{
+    var w = Stats.Workout;
+    var profile = State.Snapshot.Profile;
+    var kind = w.Kind;
+    var title = Stats.IsLongRun ? "Corsa lunga" : kind switch
+    {
+        WorkoutKind.Run => "Corsa",
+        WorkoutKind.Walk => Stats.IsLunchWalk ? "Camminata a pranzo" : "Camminata",
+        WorkoutKind.Strength => "Forza",
+        _ => string.IsNullOrWhiteSpace(w.Title) ? "Allenamento" : w.Title,
+    };
+    var icon = kind switch { WorkoutKind.Run => "run", WorkoutKind.Walk => "walk", WorkoutKind.Strength => "strength", _ => "heart" };
+    var meta = new List<string>();
+    if (ShowTime) meta.Add(Fmt.Time(w.Start));
+    if (w.DistanceKm is { } km && km > 0.1) meta.Add($"{Fmt.Km(km)} km");
+    meta.Add(Fmt.DurationShort(w.DurationMin));
+    if (Stats.PaceMinPerKm is { } pace && kind is WorkoutKind.Run or WorkoutKind.Walk) meta.Add($"{Fmt.Pace(pace)}/km");
+    if (Stats.AvgHr is { } hr) meta.Add($"FC {Math.Round(hr)}");
+}
+<div class="pf-wrow @(Stats.IsLongRun ? "is-long" : "")">
+    <div class="pf-wrow-icon pf-kind-@kind.ToString().ToLowerInvariant()"><Icon Name="@icon" /></div>
+    <div class="pf-wrow-main">
+        <div class="pf-wrow-title">
+            <strong>@title@if (w.RouteStatus == RouteStatus.Available)
+                {
+                    <Icon Name="map" Size="15" Class="pf-wrow-map" />
+                }</strong>
+            <span>@(ShowDate ? Fmt.Date(w.Start) : Fmt.Time(w.Start))</span>
+        </div>
+        <span class="pf-wrow-meta">@string.Join(" · ", meta)</span>
+        @if (Stats.HasHr)
+        {
+            <div class="pf-wrow-hr">
+                <ZoneStrip Minutes="Stats.BandMinutes" />
+                @if (kind == WorkoutKind.Run)
+                {
+                    <span class="@(Stats.IsLongRun && Stats.MinutesAbove > profile.LongRunMinutesAboveLimit ? "warn" : "")">@ChartMath.Minutes(Stats.MinutesAbove) sopra @profile.AnaerobicFrom</span>
+                }
+            </div>
+        }
+        @if ((Stats.IsLongRun && Stats.HasHr) || Stats.FastStart || Stats.Spikes.Count > 0)
+        {
+            <div class="pf-wrow-flags">
+                @if (Stats.IsLongRun && Stats.HasHr)
+                {
+                    <Badge Kind="@(Stats.LongRunOverLimit ? "warn" : "good")">@(Stats.LongRunOverLimit ? "sopra la soglia" : "Z2 rispettata")</Badge>
+                }
+                @if (Stats.FastStart)
+                {
+                    <Badge Kind="warn">partenza veloce</Badge>
+                }
+                @if (Stats.Spikes.Count > 0)
+                {
+                    <Badge Kind="neutral">@Stats.Spikes.Count @(Stats.Spikes.Count == 1 ? "picco escluso" : "picchi esclusi")</Badge>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WorkoutStats Stats { get; set; } = default!;
+    [Parameter] public bool ShowDate { get; set; }
+    /// <summary>Orario di partenza nella seconda riga: serve quando nello stesso giorno ce n'è più di uno.</summary>
+    [Parameter] public bool ShowTime { get; set; }
+}

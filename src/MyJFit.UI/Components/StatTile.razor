@@ -1,0 +1,17 @@
+<div class="pf-tile @Class">
+    <span class="pf-tile-label">@Label</span>
+    <span class="pf-tile-value">@Value@if (!string.IsNullOrEmpty(Unit)) {<small>@Unit</small>}</span>
+    @if (!string.IsNullOrEmpty(Note))
+    {
+        <span class="pf-tile-note @NoteClass">@Note</span>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string? Unit { get; set; }
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public string? NoteClass { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

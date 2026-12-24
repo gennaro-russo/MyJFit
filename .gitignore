@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+*.aab
+*.keystore
+*.jks
+firma/
+# Gli APK si pubblicano solo in docs/update (con git add -f)
+*.apk

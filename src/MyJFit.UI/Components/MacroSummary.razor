@@ -1,0 +1,35 @@
+@using MyJFit.Core.Nutrition
+@{
+    var (sp, sc, sf) = N.EnergyShares();
+}
+<div class="pf-macro @(Big ? "is-big" : "")">
+    @if (Big)
+    {
+        <div class="pf-macro-kcal"><span class="pf-big-num">@Fmt.N(N.Kcal)<small> kcal</small></span></div>
+    }
+    <div class="pf-macro-grid">
+        <div><span class="pf-mdot pf-mp"></span><span class="pf-macro-l">Proteine</span><strong>@G(N.Protein) g</strong>@if (Big && N.Kcal > 0) {<small>@Pc(sp)</small>}</div>
+        <div><span class="pf-mdot pf-mc"></span><span class="pf-macro-l">Carboidrati</span><strong>@G(N.Carbs) g</strong>@if (Big && N.Kcal > 0) {<small>@Pc(sc)</small>}</div>
+        <div><span class="pf-mdot pf-mf"></span><span class="pf-macro-l">Grassi</span><strong>@G(N.Fat) g</strong>@if (Big && N.Kcal > 0) {<small>@Pc(sf)</small>}</div>
+    </div>
+    @if (Bar && N.Kcal > 0)
+    {
+        <div class="pf-macro-bar" role="img" aria-label="@($"Calorie da proteine {Pc(sp)}, carboidrati {Pc(sc)}, grassi {Pc(sf)}")">
+            <span class="pf-mp" style="@($"flex-grow:{F(sp)}")"></span><span class="pf-mc" style="@($"flex-grow:{F(sc)}")"></span><span class="pf-mf" style="@($"flex-grow:{F(sf)}")"></span>
+        </div>
+    }
+    @if (Big && (N.Sugars > 0 || N.Fiber > 0))
+    {
+        <p class="pf-muted pf-small">di cui zuccheri @G(N.Sugars) g · fibre @G(N.Fiber) g</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Nutrients N { get; set; }
+    [Parameter] public bool Big { get; set; }
+    [Parameter] public bool Bar { get; set; }
+
+    static string G(double g) => g < 10 ? Fmt.N(g, 1) : Fmt.N(g);
+    static string Pc(double share) => $"{Math.Round(share * 100):0}%";
+    static string F(double v) => Math.Round(v * 1000).ToString(System.Globalization.CultureInfo.InvariantCulture);
+}

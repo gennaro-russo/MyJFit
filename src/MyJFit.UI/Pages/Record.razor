@@ -1,0 +1,54 @@
+@page "/record"
+@inherits PfComponent
+@using MyJFit.Core.Analysis
+
+@{
+    var s = S;
+    var groups = s.Records.GroupBy(r => r.Group).OrderBy(g => g.Key).ToList();
+    var recent = s.Records.Where(r => r.IsRecent(s.Today, 6)).OrderByDescending(r => r.Last).ToList();
+}
+
+<PageHeader Title="Record" Subtitle="I tuoi migliori risultati di sempre" Back="/">
+    <Actions>
+        <InfoButton Topic="record" Label="record" />
+        <PdfShareButton Build="() => PdfReports.Record(S)" Label="Condividi i record in PDF" />
+    </Actions>
+</PageHeader>
+
+@if (s.Records.Count == 0)
+{
+    <section class="pf-card">
+        <p class="pf-empty">Ancora nessun record: servono almeno due pesate del mattino, due corse o due camminate da confrontare. Continua così e qui trovi i tuoi migliori risultati.</p>
+    </section>
+}
+else
+{
+    @if (recent.Count > 0)
+    {
+        <section class="pf-card pf-card-accent">
+            <div class="pf-card-head"><h2 class="pf-rec-head"><Icon Name="trophy" Size="22" />Questa settimana</h2></div>
+            <p class="pf-muted pf-small">@(recent.Count == 1 ? "Un record battuto" : $"{recent.Count} record battuti") negli ultimi 7 giorni.</p>
+            <div class="pf-rec-list">
+                @foreach (var r in recent)
+                {
+                    <RecordRow Record="r" Today="s.Today" Mini="true" Badge="false" />
+                }
+            </div>
+        </section>
+    }
+    @foreach (var g in groups)
+    {
+        <section class="pf-card" id="@RecordView.Anchor(g.Key)">
+            <div class="pf-card-head"><h2>@RecordView.GroupName(g.Key)</h2></div>
+            <div class="pf-rec-list">
+                @foreach (var r in g)
+                {
+                    <RecordRow Record="r" Today="s.Today" />
+                }
+            </div>
+        </section>
+    }
+    <p class="pf-muted pf-small pf-foot-note">
+        Peso: contano solo le pesate del mattino (la prima tra le 5 e le 10, non dopo un allenamento). Tempi sui km: il tratto più veloce dentro una corsa, dalla distanza registrata dalla band.
+    </p>
+}

@@ -1,0 +1,101 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+    var last = Runs[^1];
+}
+<div class="pf-chart">
+    <div class="pf-ro">
+        <div class="pf-ro-l">
+            <div class="pf-ro-v">@Fmt.Date(last.Workout.Start)@if (!string.IsNullOrWhiteSpace(last.Workout.Note)) {<small> · nota*</small>}</div>
+            <div class="pf-ro-s">@Summary(last)</div>
+        </div>
+    </div>
+    <svg class="pf-svg" viewBox="0 0 @W @F2(m.Height)" role="img" aria-label="@($"Corse lunghe: battito medio, minuti sopra {Profile.AnaerobicFrom} e tempo sui primi 10 km, una corsa dopo l'altra")">
+        @foreach (var p in m.Panels)
+        {
+            <g><text class="pf-lbl-m" x="0" y="@F2(p.Top + 12)">@p.Title</text></g>
+            <line class="pf-grid" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(p.Base))" y2="@F2(Crisp(p.Base))" />
+            @if (p.RefY is { } ry)
+            {
+                <line class="pf-ref" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(ry)" y2="@F2(ry)" />
+            }
+            <path class="pf-line" d="@p.Path" />
+            @foreach (var (x, y, label) in p.Points)
+            {
+                <circle class="pf-dot" cx="@F2(x)" cy="@F2(y)" r="4" />
+                <g><text class="pf-lbl pf-halo" x="@F2(x)" y="@F2(y - 9)" text-anchor="middle">@label</text></g>
+            }
+        }
+        @for (var i = 0; i < Runs.Count; i++)
+        {
+            var run = Runs[i];
+            var d = run.Workout.Start.LocalDateTime;
+            <g><text class="pf-tick" x="@F2(m.X(i))" y="@F2(m.DatesY)" text-anchor="middle">@($"{d.Day:00}/{d.Month:00}{(string.IsNullOrWhiteSpace(run.Workout.Note) ? "" : "*")}")</text></g>
+        }
+    </svg>
+    <p class="pf-chart-note">In tutti e tre i grafici più in basso è meglio; la linea tratteggiata è il limite.@(Runs.Any(r => !string.IsNullOrWhiteSpace(r.Workout.Note)) ? " * c'è una nota: aprila dal dettaglio della corsa." : "")</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<WorkoutStats> Runs { get; set; } = new();
+    [Parameter, EditorRequired] public Profile Profile { get; set; } = default!;
+    // Piccoli multipli: niente assi, i valori sono scritti sopra i punti.
+    const double W = 358, Left = 8, Right = 8, TitleH = 22, PlotH = 62, GapH = 14, LabelRoom = 18;
+    const double X0 = Left, X1 = W - Right;
+
+    sealed record Panel(double Top, string Title, double Base, double? RefY, string Path, List<(double x, double y, string label)> Points);
+
+    sealed record LongModel(List<Panel> Panels, Func<int, double> X, double DatesY, double Height);
+
+    string Summary(WorkoutStats s)
+    {
+        var parts = new List<string>();
+        if (s.Workout.DistanceKm is { } km) parts.Add($"{Fmt.Km(km)} km");
+        if (s.AvgHr is { } hr) parts.Add($"FC media {Math.Round(hr)}");
+        parts.Add($"{ChartMath.Minutes(s.MinutesAbove)} sopra {Profile.AnaerobicFrom}");
+        return string.Join(" · ", parts);
+    }
+
+    LongModel Model()
+    {
+        var n = Runs.Count;
+        var slot = (X1 - X0) / n;
+        double X(int i) => X0 + slot * (i + 0.5);
+        var specs = new List<(string title, List<double?> vals, double? refV, Func<double, string> fmt, double minSpan, bool zero)>
+        {
+            ($"FC media · limite {Profile.LongRunAvgLimit}", Runs.Select(r => r.AvgHr).ToList(), Profile.LongRunAvgLimit,
+                v => Math.Round(v).ToString("0"), 10, false),
+            ($"Minuti sopra {Profile.AnaerobicFrom} · limite {Profile.LongRunMinutesAboveLimit}′", Runs.Select(r => (double?)r.MinutesAbove).ToList(),
+                Profile.LongRunMinutesAboveLimit, v => ChartMath.Minutes(v), 20, true),
+        };
+        if (Runs.Any(r => r.First10KmSec is not null))
+            specs.Add(("Tempo sui primi 10 km", Runs.Select(r => r.First10KmSec / 60).ToList(), null, v => Fmt.Clock(v * 60), 1, false));
+        else
+            specs.Add(("Passo medio · min/km", Runs.Select(r => r.PaceMinPerKm).ToList(), null, v => Fmt.Pace(v), 0.25, false));
+
+        var panels = new List<Panel>();
+        var top = 0.0;
+        foreach (var (title, vals, refV, fmt, minSpan, zero) in specs)
+        {
+            var present = vals.Where(v => v is not null).Select(v => v!.Value).ToList();
+            if (present.Count == 0) continue;
+            var all = present.ToList();
+            if (refV is { } rv) all.Add(rv);
+            var span = Math.Max(all.Max() - all.Min(), minSpan);
+            var lo = zero ? 0 : all.Min() - 0.1 * span;
+            var hi = all.Max() + 0.1 * span;
+            var py0 = top + TitleH;
+            var py1 = py0 + PlotH;
+            // spazio in alto per l'etichetta del punto più alto
+            hi += LabelRoom / (PlotH - LabelRoom) * (hi - lo);
+            double Y(double v) => py1 - 4 - (v - lo) / (hi - lo) * (PlotH - 4);
+            double? refY = refV is { } r ? Y(r) : null;
+            var pts = vals.Select((v, i) => (v, i)).Where(p => p.v is not null)
+                .Select(p => (X(p.i), Y(p.v!.Value), fmt(p.v!.Value))).ToList();
+            panels.Add(new Panel(top, title, py1, refY, Line(pts.Select(p => (p.Item1, p.Item2))), pts));
+            top = py1 + GapH;
+        }
+        return new LongModel(panels, X, top + 2, top + 8);
+    }
+}

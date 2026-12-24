@@ -1,0 +1,113 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+}
+@if (m is not null)
+{
+    <svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="@m.Aria">
+        @foreach (var t in m.Ticks)
+        {
+            <line class="pf-grid" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(m.Y.Map(t)))" y2="@F2(Crisp(m.Y.Map(t)))" />
+            <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(m.Y.Map(t) + 4)" text-anchor="end">@t</text></g>
+        }
+        @if (m.BandPath is { } band)
+        {
+            <path class="pf-band" d="@band" />
+        }
+        @if (m.AlertPath is { } ap)
+        {
+            <path class="pf-ref" d="@ap" />
+        }
+        @foreach (var (x, label) in m.XTicks)
+        {
+            <g><text class="pf-tick" x="@F2(x)" y="@F2(Y1 + 16)" text-anchor="middle">@label</text></g>
+        }
+        @foreach (var p in m.Lines)
+        {
+            <path class="pf-line" d="@p" />
+        }
+        @foreach (var a in m.Alerts)
+        {
+            <circle class="pf-alert" cx="@F2(a.x)" cy="@F2(a.y)" r="5" />
+            <g><text class="pf-warn-t pf-halo" x="@F2(a.x)" y="@F2(a.y - 10)" text-anchor="middle">▲ @a.label</text></g>
+        }
+        <circle class="pf-end" cx="@F2(m.Last.x)" cy="@F2(m.Last.y)" r="4.5" />
+        @if (m.AlertLabel is { } al)
+        {
+            <g><text class="pf-lbl-s pf-halo" x="@F2(X0 + 2)" y="@F2(al - 6)">allerta +5</text></g>
+        }
+    </svg>
+    <ChartKey Items="Key" />
+}
+
+@code {
+    [Parameter, EditorRequired] public RestingHrStatus Status { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    const double W = 358, H = 170, Top = 10, Bottom = 24, Left = 30, Right = 16;
+    const double X0 = Left, X1 = W - Right, Y0 = Top, Y1 = H - Bottom;
+    static readonly (string, string)[] Key = { ("line", "battito a riposo"), ("nband", "media 14 gg ± variabilità"), ("dash", "soglia +5"), ("alert", "allerta") };
+
+    sealed record RhrModel(LinearScale Y, List<int> Ticks, string? BandPath, string? AlertPath, List<(double x, string label)> XTicks,
+        List<string> Lines, List<(double x, double y, string label)> Alerts, (double x, double y) Last, double? AlertLabel, string Aria);
+
+    RhrModel? Model()
+    {
+        var start = Today.AddDays(-29);
+        var all = Status.Series;
+        var ser = all.Where(s => s.date >= start && s.date <= Today).ToList();
+        if (ser.Count < 3) return null;
+        var byDay = all.ToDictionary(s => s.date, s => s.bpm);
+        // Per ogni giorno: media e variabilità dei 14 giorni precedenti (almeno 4 valori).
+        var baseLine = new Dictionary<DateOnly, (double mean, double sd)>();
+        foreach (var (d, _) in ser)
+        {
+            var prev = Enumerable.Range(1, 14).Select(k => d.AddDays(-k)).Where(byDay.ContainsKey).Select(k => byDay[k]).ToList();
+            if (prev.Count < 4) continue;
+            var mean = prev.Average();
+            var sd = Math.Sqrt(prev.Average(v => (v - mean) * (v - mean)));
+            baseLine[d] = (mean, Math.Max(1, sd));
+        }
+        var ppd = (X1 - X0) / 30;
+        double X(DateOnly d) => X0 + (d.DayNumber - start.DayNumber + 0.5) * ppd;
+        var bl = ser.Where(s => baseLine.ContainsKey(s.date)).Select(s => (s.date, baseLine[s.date])).ToList();
+        var values = ser.Select(s => s.bpm).Concat(bl.Select(b => b.Item2.mean + 5)).Concat(bl.Select(b => b.Item2.mean - b.Item2.sd));
+        var (lo, hi) = YDomain(values, 1, 0.05, 12, 5);
+        var y = new LinearScale(lo, hi, Y1, Y0);
+        var ticks = new List<int>();
+        for (var v = lo; v <= hi + 1e-9; v += 5) ticks.Add((int)v);
+
+        string? band = null, alert = null;
+        if (bl.Count >= 2)
+        {
+            var upper = bl.Select(b => (X(b.date), y.Map(b.Item2.mean + b.Item2.sd)));
+            var lower = bl.AsEnumerable().Reverse().Select(b => (X(b.date), y.Map(b.Item2.mean - b.Item2.sd)));
+            band = Closed(upper.Concat(lower));
+            alert = Line(bl.Select(b => (X(b.date), y.Map(b.Item2.mean + 5))));
+        }
+
+        var lines = new List<string>();
+        var run = new List<(double, double)>();
+        DateOnly? prevDay = null;
+        foreach (var (d, v) in ser)
+        {
+            if (prevDay is { } p && d.DayNumber - p.DayNumber > 1)
+            {
+                if (run.Count > 1) lines.Add(Line(run));
+                run = new List<(double, double)>();
+            }
+            run.Add((X(d), y.Map(v)));
+            prevDay = d;
+        }
+        if (run.Count > 1) lines.Add(Line(run));
+
+        var alerts = ser.Where(s => baseLine.TryGetValue(s.date, out var b) && s.bpm >= b.mean + 5)
+            .Select(s => (X(s.date), y.Map(s.bpm), Fmt.Delta(s.bpm - baseLine[s.date].mean, 0))).ToList();
+        var last = ser[^1];
+        double? alertLabel = baseLine.TryGetValue(last.date, out var lb) ? y.Map(lb.mean + 5) : null;
+        var xTicks = DateTicks(start, Today, ppd).Select(t => (X(t.date), t.label)).ToList();
+        var aria = $"Battito a riposo degli ultimi 30 giorni: oggi {Math.Round(last.bpm)}" +
+                   (Status.Average14 is { } a ? $", media dei 14 giorni precedenti {Math.Round(a)}" : "");
+        return new RhrModel(y, ticks, band, alert, xTicks, lines, alerts, (X(last.date), y.Map(last.bpm)), alertLabel, aria);
+    }
+}

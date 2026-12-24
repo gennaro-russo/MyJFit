@@ -1,0 +1,26 @@
+@page "/diario/piatti"
+@inherits PfComponent
+
+@{
+    var foods = State.Store.FoodMap();
+    var dishes = State.Store.GetDishes();
+}
+<PageHeader Title="I miei piatti" Subtitle="Da caricare nel diario con un tocco" Back="diario">
+    <Actions><InfoButton Topic="diario" Label="diario alimentare" /></Actions>
+</PageHeader>
+
+<section class="pf-card">
+    @if (dishes.Count == 0)
+    {
+        <p class="pf-empty">Nessun piatto salvato. Creane uno qui, oppure apri una voce del diario e tocca «Salva come piatto».</p>
+    }
+    @foreach (var d in dishes)
+    {
+        var n = NutritionMath.Of(d.Items, foods);
+        <a class="pf-row-link" href="@($"diario/piatti/{d.Id}")">
+            <span>@d.Name<small>@(d.DefaultMeal is { } m ? Diary.MealName(m) + " · " : "")@d.Items.Count @(d.Items.Count == 1 ? "ingrediente" : "ingredienti") · P @Fmt.N(n.Protein) · C @Fmt.N(n.Carbs) · G @Fmt.N(n.Fat)</small></span>
+            <strong>@Fmt.N(n.Kcal) kcal</strong>
+        </a>
+    }
+    <a class="pf-btn pf-btn-primary pf-wide" href="diario/piatti/nuovo"><Icon Name="plus" Size="20" />Nuovo piatto</a>
+</section>

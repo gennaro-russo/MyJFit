@@ -1,0 +1,171 @@
+@page "/peso"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var w = s.Weight;
+    var latest = w.Latest;
+    var proj = w.Projection;
+    var weeks = w.Weeks.TakeLast(10).ToList();
+}
+
+<PageHeader Title="Peso" Subtitle="Conta la prima pesata del mattino, tra le 5 e le 10">
+    <Actions>
+        <InfoButton Topic="peso-grafico" Label="grafico del peso" />
+        <PdfShareButton Build="() => PdfReports.Peso(S, _days, PeriodLabel)" Label="Condividi il peso in PDF" />
+    </Actions>
+</PageHeader>
+
+@if (latest is null)
+{
+    <section class="pf-card">
+        <p class="pf-empty">Ancora nessuna pesata. Quando la bilancia manda il peso a Health Connect, qui trovi la tendenza e le medie della settimana.</p>
+    </section>
+    <BiaSummaryCard />
+}
+else
+{
+    <section class="pf-card">
+        <Segmented T="int" Label="Periodo" Options="Periods" Value="_days" ValueChanged="v => _days = v" />
+        <div id="pdf-peso-chart"><WeightChart Report="w" Days="_days" Today="s.Today" /></div>
+
+        @if (proj is not null)
+        {
+            <div class="pf-goal">
+                <div>
+                    <span class="pf-kv-label">Obiettivo</span>
+                    <span class="pf-kv-value">@Fmt.Kg(w.GoalKg) kg</span>
+                    <span class="pf-kv-note">@w.GoalDate.ToString("d MMMM", Fmt.It)</span>
+                </div>
+                <div>
+                    <span class="pf-kv-label">A questo ritmo</span>
+                    <span class="pf-kv-value">@(proj.PaceKg is { } pk ? Fmt.Kg(pk) + " kg" : "—")</span>
+                    <span class="pf-kv-note">con 0,25–0,5 kg a settimana: @Fmt.Kg(proj.SlowKg)–@Fmt.Kg(proj.FastKg)</span>
+                </div>
+            </div>
+        }
+        @if (s.Record("peso-min") is { } low)
+        {
+            <a class="pf-rec-inline" href="record#peso">
+                <Icon Name="trophy" Size="20" />
+                <span>Minimo storico <strong>@RecordView.Value(low)</strong> · @RecordView.Day(low.Date, s.Today)</span>
+                @if (low.IsRecent(s.Today, 6))
+                {
+                    <span class="pf-badge pf-badge-good">Nuovo</span>
+                }
+                <Icon Name="chevron" Size="18" />
+            </a>
+        }
+    </section>
+
+    <BiaSummaryCard />
+
+    <section class="pf-card">
+        <div class="pf-card-head">
+            <h2>Medie settimanali<InfoButton Topic="peso-settimane" Label="medie settimanali" /></h2>
+            <span class="pf-muted">lun–dom</span>
+        </div>
+        <div id="pdf-peso-weeks"><WeeklyAveragesChart Report="w" Today="s.Today" Days="_days" /></div>
+        <button class="pf-tbl" @onclick="() => _table = !_table">@(_table ? "Nascondi la tabella" : "Vedi i dati in tabella")</button>
+        @if (_table)
+        {
+            <table class="pf-table">
+                <thead><tr><th>Settimana</th><th class="num">Media</th><th class="num">Variazione</th><th class="num">Pesate</th></tr></thead>
+                <tbody>
+                    @foreach (var wk in weeks.AsEnumerable().Reverse())
+                    {
+                        <tr class="@(wk.Monday == WeightAnalysis.MondayOf(s.Today) ? "is-current" : "")">
+                            <td>@Fmt.Week(wk.Monday)</td>
+                            <td class="num">@Fmt.Kg2(wk.Avg)</td>
+                            <td class="num @(wk.Delta <= -0.05 ? "good" : wk.Delta >= 0.05 ? "warn" : "")">@(wk.Delta is { } d ? Fmt.Delta(d, 2) : "—")</td>
+                            <td class="num pf-muted">@wk.Days</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    @if (w.WeekendRise is { } rise)
+    {
+        <section class="pf-card">
+            <div class="pf-card-head"><h2>Effetto weekend<InfoButton Topic="peso-weekend" Label="effetto weekend" /></h2></div>
+            <div class="pf-split">
+                <div>
+                    <span class="pf-kv-value pf-big">@Fmt.Delta(rise)<small>kg</small></span>
+                    <span class="pf-kv-note">da venerdì a lunedì, media delle ultime @w.WeekendSamples settimane</span>
+                </div>
+                @if (w.LastWeekendRise is { } lastRise)
+                {
+                    <div>
+                        <span class="pf-kv-label">Ultimo weekend</span>
+                        <span class="pf-kv-value @(lastRise >= 1 ? "warn" : "")">@Fmt.Delta(lastRise) kg</span>
+                    </div>
+                }
+            </div>
+            <p class="pf-muted pf-small pf-gap-top">È soprattutto acqua: pasti più salati e più carboidrati. Sopra 1 kg vale la pena guardare le serate del weekend.</p>
+        </section>
+    }
+
+    <section class="pf-card">
+        <div class="pf-card-head">
+            <h2>Pesate<InfoButton Topic="peso-mattino" Label="quale pesata conta" /></h2>
+            <span class="pf-muted">@w.Entries.Count in tutto</span>
+        </div>
+        <ul class="pf-list">
+            @foreach (var e in w.Entries.Take(_showAll ? int.MaxValue : 20))
+            {
+                <li class="pf-list-row @(e.Counted ? "" : "is-dim")">
+                    <div>
+                        <strong>@Fmt.DateTime(e.Entry.Time)</strong>
+                        <div class="pf-badges">
+                            @if (e.Counted)
+                            {
+                                <Badge Kind="accent">conta</Badge>
+                            }
+                            @if (e.AfterWorkout)
+                            {
+                                <Badge Kind="neutral">dopo l'allenamento: acqua</Badge>
+                            }
+                            @if (e.Duplicate)
+                            {
+                                <Badge Kind="neutral">ripetuta</Badge>
+                            }
+                            @if (!e.Counted && !e.AfterWorkout && !e.Duplicate)
+                            {
+                                <Badge Kind="neutral">@(e.OutsideMorning ? "fuori orario" : "non la prima")</Badge>
+                            }
+                            @if (e.Spike)
+                            {
+                                <Badge Kind="warn">picco</Badge>
+                            }
+                        </div>
+                    </div>
+                    <div class="pf-list-end">
+                        <span class="pf-num">@Fmt.Kg2(e.Entry.Kg)</span>
+                        @if (e.Entry.BodyFatPct is { } fat && e.Counted)
+                        {
+                            <span class="pf-muted">grasso @Fmt.N(fat, 1)%</span>
+                        }
+                        else if (e.VsTrend is { } vs)
+                        {
+                            <span class="pf-muted">@Fmt.Delta(vs) sulla tendenza</span>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        @if (w.Entries.Count > 20 && !_showAll)
+        {
+            <button class="pf-btn pf-btn-ghost pf-wide" @onclick="() => _showAll = true">Mostra tutte</button>
+        }
+    </section>
+}
+
+@code {
+    int _days = 28;
+    bool _showAll, _table;
+    static readonly (int, string)[] Periods = { (28, "4 settimane"), (91, "3 mesi"), (3650, "Tutto") };
+
+    string PeriodLabel => _days switch { 28 => "Ultime 4 settimane", 91 => "Ultimi 3 mesi", _ => "Tutto lo storico" };
+}

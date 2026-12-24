@@ -1,0 +1,30 @@
+@page "/diario/alimenti"
+@inherits PfComponent
+
+@{
+    var all = State.Store.GetFoods();
+    var q = (_q ?? "").Trim();
+    var shown = q.Length == 0 ? all : all.Where(f => f.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase) || (f.Brand?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
+}
+<PageHeader Title="Alimenti" Subtitle="Valori per 100 g (o 100 ml)" Back="diario">
+    <Actions><InfoButton Topic="diario" Label="diario alimentare" /></Actions>
+</PageHeader>
+
+<section class="pf-card">
+    <div class="pf-search">
+        <Icon Name="search" Size="20" />
+        <input type="search" placeholder="Cerca tra i tuoi alimenti" @bind="_q" @bind:event="oninput" aria-label="Cerca tra i tuoi alimenti" />
+    </div>
+    @foreach (var f in shown)
+    {
+        <a class="pf-row-link" href="@($"diario/alimenti/{f.Id}")">
+            <span>@f.Name<small>@(f.Brand is null ? "" : f.Brand + " · ")P @Fmt.N(f.Protein, 1) · C @Fmt.N(f.Carbs, 1) · G @Fmt.N(f.Fat, 1) · @f.Source</small></span>
+            <strong>@Fmt.N(f.Kcal) kcal</strong>
+        </a>
+    }
+    <a class="pf-btn pf-btn-primary pf-wide" href="diario/alimenti/nuovo"><Icon Name="plus" Size="20" />Nuovo alimento</a>
+</section>
+
+@code {
+    string? _q;
+}

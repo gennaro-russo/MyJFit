@@ -1,0 +1,30 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var nz = Minutes.Select((m, i) => (i, m)).Where(x => x.m > 0).ToList();
+    var total = nz.Sum(x => x.m);
+}
+@if (total > 0)
+{
+    var avail = W - Gap * (nz.Count - 1);
+    var x = 0.0;
+    <svg class="pf-svg pf-strip" width="@F2(W)" height="@F2(H)" viewBox="0 0 @W @H" role="img"
+         aria-label="@("Fasce: " + string.Join(", ", Minutes.Select((m, i) => $"{Profile.BandNames[i]} {ChartMath.Minutes(m)}")))">
+        <defs><clipPath id="@_id"><rect width="@F2(W)" height="@F2(H)" rx="@F2(H / 2)" /></clipPath></defs>
+        <g clip-path="@($"url(#{_id})")">
+            @foreach (var (i, m) in nz)
+            {
+                var w = avail * m / total;
+                if (w < 1) continue;
+                <rect class="@($"pf-z{i + 1}")" x="@F2(x)" y="0" width="@F2(w)" height="@F2(H)" />
+                x += w + Gap;
+            }
+        </g>
+    </svg>
+}
+
+@code {
+    [Parameter, EditorRequired] public double[] Minutes { get; set; } = Array.Empty<double>();
+    const double W = 120, H = 8, Gap = 2;
+    readonly string _id = "zs" + Guid.NewGuid().ToString("N")[..8];
+}

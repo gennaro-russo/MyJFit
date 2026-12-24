@@ -1,0 +1,78 @@
+@inherits PfComponent
+@inject InfoState Info
+
+@if (Info.Topic is { } id && InfoTexts.Get(id, S.Profile) is { } topic)
+{
+    <div class="pf-scrim" @onclick="Info.Hide"></div>
+    <section class="pf-sheet pf-info-sheet" role="dialog" aria-modal="true" aria-labelledby="info-title">
+        <div class="pf-sheet-grip"></div>
+        <h2 id="info-title"><Icon Name="info" Size="20" />@topic.Title</h2>
+        <div class="pf-info-body">
+            @{
+                var blocks = topic.Blocks;
+                var i = 0;
+            }
+            @while (i < blocks.Count)
+            {
+                if (blocks[i].StartsWith("• "))
+                {
+                    var start = i;
+                    while (i < blocks.Count && blocks[i].StartsWith("• ")) i++;
+                    <ul>
+                        @for (var k = start; k < i; k++)
+                        {
+                            <li>@Rich(blocks[k][2..])</li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p>@Rich(blocks[i])</p>
+                    i++;
+                }
+            }
+        </div>
+        <button class="pf-btn pf-btn-primary pf-wide" @onclick="Info.Hide">Ho capito</button>
+    </section>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Info.Changed += OnInfo;
+        Nav.LocationChanged += OnLocation;
+    }
+
+    void OnInfo() => _ = InvokeAsync(StateHasChanged);
+
+    // Cambiando pagina (anche col tasto Indietro) il foglio si chiude.
+    void OnLocation(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (Info.Topic is not null) Info.Hide();
+    }
+
+    public override void Dispose()
+    {
+        Info.Changed -= OnInfo;
+        Nav.LocationChanged -= OnLocation;
+        base.Dispose();
+    }
+
+    /// <summary>Testo con le parti tra ** in grassetto.</summary>
+    static RenderFragment Rich(string text) => b =>
+    {
+        var parts = text.Split("**");
+        var seq = 0;
+        for (var k = 0; k < parts.Length; k++)
+        {
+            if (k % 2 == 1)
+            {
+                b.OpenElement(seq++, "strong");
+                b.AddContent(seq++, parts[k]);
+                b.CloseElement();
+            }
+            else b.AddContent(seq++, parts[k]);
+        }
+    };
+}

@@ -1,0 +1,99 @@
+@page "/bia"
+@inherits PfComponent
+
+@{
+    var list = S.Bia;
+    var latest = S.LatestBia;
+    var prev = list.Count >= 2 ? list[^2] : null;
+    var metrics = BiaFields.Key.Where(k => list.Any(m => m.Get(k) is not null)).Select(BiaFields.Get).ToList();
+    var metric = metrics.FirstOrDefault(f => f.Key == _metric) ?? metrics.FirstOrDefault();
+}
+
+<PageHeader Title="Composizione corporea" Subtitle="Bioimpedenze (BIA)" Back="peso">
+    <Actions>
+        @if (list.Count > 0)
+        {
+            <PdfShareButton Build="() => PdfReports.Bia(S)" Label="Condividi le BIA in PDF" />
+        }
+        <a class="pf-iconbtn" href="bia/nuova" aria-label="Aggiungi una BIA" title="Aggiungi una BIA"><Icon Name="plus" /></a>
+    </Actions>
+</PageHeader>
+
+@if (latest is null)
+{
+    <section class="pf-card pf-card-accent">
+        <h2>Nessuna BIA salvata</h2>
+        <p>Qui tieni le bioimpedenze fatte dalla nutrizionista: fotografa le pagine del referto (o scegli il PDF), l'app legge i valori e li mette nel modulo; li controlli e salvi.</p>
+        <div class="pf-actions"><a class="pf-btn pf-btn-primary" href="bia/nuova"><Icon Name="plus" Size="20" />Aggiungi una BIA</a></div>
+        <p class="pf-muted pf-small pf-gap-top">Con una BIA il bilancio energetico usa il tuo metabolismo basale misurato.</p>
+    </section>
+}
+else
+{
+    <section class="pf-card">
+        <div class="pf-card-head">
+            <h2>Ultima BIA<InfoButton Topic="bia" Label="bioimpedenza" /></h2>
+            <a class="pf-link" href="@($"bia/{latest.Id}")">@latest.Date.ToString("d MMM yyyy", Fmt.It)<Icon Name="chevron" Size="18" /></a>
+        </div>
+        <div class="pf-tiles">
+            @foreach (var key in BiaView.SummaryKeys(latest).Take(6))
+            {
+                var f = BiaFields.Get(key);
+                var v = latest.Get(key)!.Value;
+                double? d = key != BiaFields.Height && prev?.Get(key) is { } pv ? v - pv : null;
+                <StatTile Label="@f.Short" Value="@BiaView.ValueText(f, v)" Unit="@BiaView.UnitText(f)"
+                          Note="@(d is { } dd ? BiaView.Delta(f, dd) : prev is null ? null : "—")" NoteClass="@BiaView.Tone(f, d)" />
+            }
+        </div>
+        @if (prev is not null)
+        {
+            <p class="pf-muted pf-small pf-gap-top">Sotto ogni valore: la differenza con la BIA del @prev.Date.ToString("d MMMM", Fmt.It), @BiaView.Gap(prev.Date, latest.Date) prima.</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(latest.Note))
+        {
+            <p class="pf-callout pf-callout-info">@latest.Note</p>
+        }
+    </section>
+
+    @if (metric is not null)
+    {
+        <section class="pf-card">
+            <div class="pf-card-head"><h2>Andamento</h2><span class="pf-muted">@list.Count BIA</span></div>
+            <div class="pf-chips" role="radiogroup" aria-label="Valore da vedere">
+                @foreach (var f in metrics)
+                {
+                    var on = f.Key == metric.Key;
+                    <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" class="pf-chip @(on ? "pf-chip-primary" : "")"
+                            @onclick="() => _metric = f.Key">@f.Short</button>
+                }
+            </div>
+            <div id="pdf-bia-chart"><BiaChart Items="list" Field="metric" /></div>
+        </section>
+    }
+
+    <section class="pf-card">
+        <div class="pf-card-head"><h2>Tutte le BIA</h2><span class="pf-muted">@list.Count</span></div>
+        <table class="pf-table pf-table-link">
+            <thead><tr><th>Data</th><th class="num">Peso</th><th class="num">Grasso</th><th class="num">Magra</th><th class="num">PhA</th></tr></thead>
+            <tbody>
+                @foreach (var m in list.AsEnumerable().Reverse())
+                {
+                    <tr @onclick="@(() => Nav.NavigateTo($"bia/{m.Id}"))">
+                        <td><a href="@($"bia/{m.Id}")">@m.Date.ToString("d/M/yy", Fmt.It)</a></td>
+                        <td class="num">@Cell(m, BiaFields.Weight)</td>
+                        <td class="num">@(m.FatPct is { } fp ? Fmt.N(fp, 1) + "%" : "—")</td>
+                        <td class="num">@(m.FfmKg is { } ffm ? Fmt.N(ffm, 1) : "—")</td>
+                        <td class="num">@Cell(m, BiaFields.PhaseAngle)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="pf-muted pf-small pf-gap-top">Peso e massa magra in kg, angolo di fase in gradi. Grasso e massa magra ricavati dal peso se il referto ne riporta solo uno.</p>
+    </section>
+}
+
+@code {
+    string? _metric;
+
+    static string Cell(BiaMeasurement m, string key) => m.Get(key) is { } v ? BiaFields.Get(key).Format(v) : "—";
+}

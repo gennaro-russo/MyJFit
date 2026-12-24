@@ -1,0 +1,106 @@
+@page "/diario"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var first = Diary.FirstDay(State.Store);
+    // Almeno i 7 giorni del grafico; prima del primo giorno con qualcosa non si va.
+    var weekStart = s.Today.AddDays(-6);
+    var oldest = first is { } f && f < weekStart ? f : weekStart;
+    var wanted = s.Today.AddDays(-(_shown - 1));
+    var from = wanted > oldest ? wanted : oldest;
+    var days = Diary.DayTotals(State.Store, from, s.Today);
+    var week = days.Where(d => d.Date >= weekStart).OrderBy(d => d.Date).ToList();
+    var logged = week.Where(d => !d.IsEmpty).ToList();
+    var weekTotal = week.Aggregate(Nutrients.Zero, (a, d) => a + d.Total);
+    var avg = logged.Count > 0 ? logged.Average(d => d.Total.Kcal) : 0;
+    var avgN = logged.Count > 0
+        ? new Nutrients(avg, logged.Average(d => d.Total.Protein), logged.Average(d => d.Total.Carbs), logged.Average(d => d.Total.Fat), 0, 0)
+        : Nutrients.Zero;
+    var extraKcal = week.Sum(d => d.Extra.Kcal);
+    var extraCount = week.Sum(d => d.ExtraCount);
+    var more = from > oldest;
+}
+
+<PageHeader Title="Diario" Subtitle="Calorie e pasti, giorno per giorno">
+    <Actions>
+        <InfoButton Topic="diario" Label="diario alimentare" />
+        <PdfShareButton Build="() => PdfReports.Diario7(State, S.Today, S.Now)" Label="Condividi gli ultimi 7 giorni del diario in PDF" />
+    </Actions>
+</PageHeader>
+
+<section class="pf-card">
+    <div class="pf-card-head">
+        <h2>Ultimi 7 giorni</h2>
+        <span class="pf-muted">@Fmt.Week(weekStart)</span>
+    </div>
+    @if (logged.Count == 0)
+    {
+        <p class="pf-muted">Ancora niente nel diario in questi 7 giorni.</p>
+    }
+    else
+    {
+        <div id="pdf-diario-week"><DiaryWeekChart Days="week" Today="s.Today" Average="avg" OnDay="OpenDay" /></div>
+        <div class="pf-tiles pf-gap-top">
+            <StatTile Label="Totale" Value="@Fmt.N(weekTotal.Kcal)" Unit="kcal" Note="@(logged.Count == 1 ? "1 giorno registrato" : $"{logged.Count} giorni registrati")" />
+            <StatTile Label="Media" Value="@Fmt.N(avg)" Unit="kcal" Note="al giorno registrato" />
+            <StatTile Label="Extra" Value="@Fmt.N(extraKcal)" Unit="kcal" Note="@(extraCount == 0 ? "nessuno" : extraCount == 1 ? "1 voce" : $"{extraCount} voci")" NoteClass="@(extraKcal > 0 ? "warn" : "")" />
+        </div>
+        <p class="pf-muted pf-small pf-gap-top">Media al giorno: proteine @Fmt.N(avgN.Protein) g · carboidrati @Fmt.N(avgN.Carbs) g · grassi @Fmt.N(avgN.Fat) g</p>
+    }
+</section>
+
+<section class="pf-card pf-daylist">
+    <div class="pf-card-head">
+        <h2>Giorni</h2>
+        <span class="pf-muted">dal più recente</span>
+    </div>
+    @foreach (var d in days)
+    {
+        <a class="pf-day-row @(d.IsEmpty ? "is-empty" : "")" href="@DayHref(d.Date)">
+            <span class="pf-day-name">
+                @DayName(d.Date, s.Today)
+                <small>@(d.IsEmpty ? "nessuna voce" : $"P {Fmt.N(d.Total.Protein)} · C {Fmt.N(d.Total.Carbs)} · G {Fmt.N(d.Total.Fat)} g · {d.Count} {(d.Count == 1 ? "voce" : "voci")}")</small>
+            </span>
+            <span class="pf-day-kcal">
+                @if (d.IsEmpty)
+                {
+                    <text>—</text>
+                }
+                else
+                {
+                    @Fmt.N(d.Total.Kcal)<small>kcal</small>
+                }
+                @if (d.Extra.Kcal > 0)
+                {
+                    <span class="warn">di cui @Fmt.N(d.Extra.Kcal) extra</span>
+                }
+            </span>
+            <Icon Name="chevron" />
+        </a>
+    }
+    @if (more)
+    {
+        <div class="pf-actions">
+            <button type="button" class="pf-btn pf-btn-ghost" @onclick="() => _shown += 30">Mostra altri giorni</button>
+        </div>
+    }
+</section>
+
+<section class="pf-card pf-diet-links">
+    <a class="pf-row-link" href="diario/extra"><span>Extra degli ultimi 30 giorni<small>quante volte e quanto, giorno per giorno</small></span><Icon Name="chevron" /></a>
+    <a class="pf-row-link" href="diario/piatti"><span>I miei piatti<small>da aggiungere ai pasti con un tocco</small></span><Icon Name="chevron" /></a>
+    <a class="pf-row-link" href="diario/alimenti"><span>Alimenti<small>con i valori per 100 g</small></span><Icon Name="chevron" /></a>
+</section>
+
+@code {
+    /// <summary>Giorni mostrati nell'elenco (da oggi all'indietro); «Mostra altri giorni» ne aggiunge 30.</summary>
+    int _shown = 30;
+
+    void OpenDay(DateOnly d) => Nav.NavigateTo(DayHref(d));
+
+    public static string DayHref(DateOnly d) => $"diario/giorno/{d:yyyy-MM-dd}";
+
+    static string DayName(DateOnly d, DateOnly today) =>
+        d == today ? "Oggi" : d == today.AddDays(-1) ? "Ieri" : Fmt.DayLong(d);
+}

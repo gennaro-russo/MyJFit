@@ -1,0 +1,73 @@
+@page "/piano"
+@inherits PfComponent
+
+@{
+    var s = S;
+    var days = State.PlanFor(_monday);
+    var isThisWeek = _monday == WeightAnalysis.MondayOf(s.Today);
+}
+
+<PageHeader Title="Piano" Subtitle="@($"Settimana {Fmt.Week(_monday)}")">
+    <Actions>
+        <InfoButton Topic="piano" Label="piano" />
+        <PdfShareButton Build="() => PdfReports.Piano(S, State.PlanFor(_monday), _monday)" Label="Condividi il piano della settimana in PDF" />
+        <button class="pf-iconbtn" @onclick="() => _monday = _monday.AddDays(-7)" aria-label="Settimana precedente"><Icon Name="back" /></button>
+        <button class="pf-iconbtn" @onclick="() => _monday = _monday.AddDays(7)" aria-label="Settimana successiva"><Icon Name="chevron" /></button>
+    </Actions>
+</PageHeader>
+
+@if (!isThisWeek)
+{
+    <button class="pf-btn pf-btn-ghost pf-wide" @onclick="() => _monday = WeightAnalysis.MondayOf(s.Today)">Torna a questa settimana</button>
+}
+
+@if (s.Weather is null)
+{
+    <p class="pf-callout pf-callout-info">Previsioni non ancora disponibili: servono la connessione e qualche secondo.</p>
+}
+
+@foreach (var day in days)
+{
+    var today = day.Date == s.Today;
+    var past = day.Date < s.Today;
+    <section class="pf-day @(today ? "is-today" : "") @(past ? "is-past" : "")">
+        <div class="pf-day-head">
+            <div>
+                <h2>@Fmt.WeekdayLong(day.Date) @day.Date.Day</h2>
+                @if (today)
+                {
+                    <Badge Kind="accent">oggi</Badge>
+                }
+            </div>
+            @if (day.Weather is { } wd)
+            {
+                <span class="pf-day-wx" title="@WeatherText.Describe(wd.Code)">
+                    <Icon Name="@("w-" + WeatherText.Icon(wd.Code))" Size="20" />
+                    <span>@Fmt.Temp(wd.TMin) / @Fmt.Temp(wd.TMax)</span>
+                    @if ((wd.PrecipProbMax ?? 0) >= 30)
+                    {
+                        <span class="pf-wx-rain"><Icon Name="drop" Size="14" />@wd.PrecipProbMax%</span>
+                    }
+                </span>
+            }
+        </div>
+        <div class="pf-card pf-card-list">
+            @foreach (var item in day.Items)
+            {
+                <PlanItemRow Item="item" Compact="@(!today)" />
+            }
+        </div>
+    </section>
+}
+
+<p class="pf-footnote">Previsioni: Open-Meteo.com (CC BY 4.0) · @s.Profile.PlaceName</p>
+
+@code {
+    DateOnly _monday;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _monday = WeightAnalysis.MondayOf(S.Today);
+    }
+}

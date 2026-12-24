@@ -1,0 +1,131 @@
+@page "/diario/piatti/{Id}"
+@inherits PfComponent
+
+@{
+    var foods = State.Store.FoodMap();
+    var n = NutritionMath.Of(_dish.Items, foods);
+}
+<PageHeader Title="@(_isNew ? "Nuovo piatto" : _dish.Name)" Subtitle="Calorie e macronutrienti dagli ingredienti" Back="diario/piatti" />
+
+<section class="pf-card">
+    <label class="pf-field">
+        <span>Nome</span>
+        <input type="text" @bind="_dish.Name" @bind:after="AutoSave" placeholder="Per esempio: Colazione, Insalata di farro…" />
+    </label>
+    <label class="pf-field">
+        <span>Pasto di solito</span>
+        <select @bind="_meal" @bind:after="AutoSave">
+            <option value="">Nessuno in particolare</option>
+            @foreach (var m in Diary.AllMeals)
+            {
+                <option value="@((int)m)">@Diary.MealName(m)</option>
+            }
+        </select>
+    </label>
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Ingredienti</h2><span class="pf-meal-kcal">@Fmt.N(n.Kcal) kcal</span></div>
+    @if (_dish.Items.Count == 0)
+    {
+        <p class="pf-muted">Ancora nessun ingrediente.</p>
+    }
+    @for (var i = 0; i < _dish.Items.Count; i++)
+    {
+        var idx = i;
+        var p = _dish.Items[i];
+        <PortionRow Portion="p" Food="@(foods.TryGetValue(p.FoodId, out var f) ? f : null)"
+                    OnChange="np => { _dish.Items[idx] = np; AutoSave(); }" OnRemove="() => { _dish.Items.RemoveAt(idx); AutoSave(); }" />
+    }
+    <button type="button" class="pf-chip pf-gap-top" @onclick="() => _picker = true"><Icon Name="plus" Size="16" />Aggiungi ingrediente</button>
+</section>
+
+<section class="pf-card">
+    <div class="pf-card-head"><h2>Totale del piatto</h2></div>
+    <MacroSummary N="n" Big="true" Bar="true" />
+</section>
+
+<section class="pf-card">
+    @if (_isNew)
+    {
+        <button type="button" class="pf-btn pf-btn-primary pf-wide" disabled="@(string.IsNullOrWhiteSpace(_dish.Name) || _dish.Items.Count == 0)" @onclick="Create">Salva il piatto</button>
+    }
+    else
+    {
+        <div class="pf-actions">
+            <button type="button" class="pf-btn pf-btn-primary" @onclick="AddToday"><Icon Name="plus" Size="20" />Aggiungi a oggi</button>
+            <button type="button" class="pf-btn pf-btn-ghost" @onclick="Delete"><Icon Name="trash" Size="20" />Elimina</button>
+        </div>
+        @if (_msg is not null)
+        {
+            <p class="pf-muted pf-small pf-gap-top">@_msg</p>
+        }
+        <p class="pf-muted pf-small pf-gap-top">Le modifiche si salvano da sole. Nel diario, i giorni già registrati restano come erano.</p>
+    }
+</section>
+
+<FoodPicker Open="_picker" Title="Aggiungi ingrediente" AllowDishes="false" OnFood="AddItem" OnItems="AddItems" OnClose="() => _picker = false" />
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    Dish _dish = new();
+    bool _isNew;
+    string _meal = "";
+    bool _picker;
+    string? _msg;
+    string? _loaded;
+
+    protected override void OnParametersSet()
+    {
+        if (_loaded == Id) return;
+        _loaded = Id;
+        _isNew = Id == "nuovo";
+        _dish = !_isNew && long.TryParse(Id, out var id) && State.Store.GetDish(id) is { } d ? d : new Dish();
+        if (!_isNew && _dish.Id == 0) _isNew = true;
+        _meal = _dish.DefaultMeal is { } m ? ((int)m).ToString() : "";
+    }
+
+    void Sync() => _dish.DefaultMeal = int.TryParse(_meal, out var m) ? (Meal)m : null;
+
+    void AutoSave()
+    {
+        Sync();
+        if (!_isNew) State.Store.SaveDish(_dish);
+    }
+
+    void AddItem((Food food, Portion portion) x)
+    {
+        _picker = false;
+        _dish.Items.Add(x.portion);
+        AutoSave();
+    }
+
+    void AddItems((string name, List<Portion> items) x)
+    {
+        _picker = false;
+        if (string.IsNullOrWhiteSpace(_dish.Name)) _dish.Name = x.name;
+        _dish.Items.AddRange(x.items);
+        AutoSave();
+    }
+
+    void Create()
+    {
+        Sync();
+        _dish.Name = _dish.Name.Trim();
+        State.Store.SaveDish(_dish);
+        Nav.NavigateTo("diario/piatti");
+    }
+
+    void AddToday()
+    {
+        var meal = _dish.DefaultMeal ?? Diary.MealFor(TimeOnly.FromDateTime(State.Now.DateTime));
+        Diary.AddDish(State.Store, S.Today, meal, _dish, State.Now);
+        _msg = $"Aggiunto a {Diary.MealName(meal).ToLowerInvariant()} di oggi.";
+    }
+
+    void Delete()
+    {
+        State.Store.DeleteDish(_dish.Id);
+        Nav.NavigateTo("diario/piatti");
+    }
+}

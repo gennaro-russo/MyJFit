@@ -1,0 +1,43 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var max = Math.Max(0.0001, Minutes.Max());
+    var barMax = W - LabelW - ValW;
+}
+<svg class="pf-svg" viewBox="0 0 @W @(Row * 5)" role="img"
+     aria-label="@("Minuti per fascia: " + string.Join(", ", Enumerable.Range(0, 5).Select(i => $"{Names[i]} {ChartMath.Minutes(Minutes[i])}")))">
+    @for (var i = 0; i < 5; i++)
+    {
+        var z = 4 - i; // la fascia più alta in cima, come nel grafico del battito
+        var ty = i * Row;
+        var m = Minutes[z];
+        var len = barMax * m / max;
+        <g>
+            <text class="pf-name" x="0" y="@F2(ty + 16)">@Names[z]</text>
+            <text class="pf-lbl-s" x="0" y="@F2(ty + 31)">@Ranges[z]</text>
+        </g>
+        if (len >= 1)
+        {
+            <path class="@($"pf-z{z + 1}")" d="@BarRight(LabelW, ty + 12, len, 14)" />
+            <g><text class="pf-val" x="@F2(LabelW + len + 6)" y="@F2(ty + 23.5)">@ChartMath.Minutes(m)</text></g>
+        }
+        else
+        {
+            <g><text class="pf-lbl-m" x="@F2(LabelW)" y="@F2(ty + 23.5)">@ChartMath.Minutes(m)</text></g>
+        }
+    }
+    @if (DividerAfter is { } d)
+    {
+        <line class="pf-ref" x1="0" x2="@F2(W)" y1="@F2(d * Row)" y2="@F2(d * Row)" />
+    }
+</svg>
+
+@code {
+    /// <summary>Minuti nelle 5 fasce, dalla più bassa alla più alta.</summary>
+    [Parameter, EditorRequired] public double[] Minutes { get; set; } = Array.Empty<double>();
+    [Parameter, EditorRequired] public string[] Names { get; set; } = Array.Empty<string>();
+    [Parameter, EditorRequired] public string[] Ranges { get; set; } = Array.Empty<string>();
+    /// <summary>Riga (dall'alto) sotto cui tracciare il tratteggio: 2 = tra le due fasce sopra 152 e le altre.</summary>
+    [Parameter] public int? DividerAfter { get; set; } = 2;
+    const double W = 358, Row = 38, LabelW = 96, ValW = 46;
+}

@@ -1,0 +1,257 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+}
+<div class="pf-chart">
+    @* Riquadro sopra il grafico: valore attuale o giorno toccato *@
+    <div class="pf-ro" aria-live="polite">
+        @if (m.Selected is { } sel)
+        {
+            var prev = Report.TrendAt(sel.Date.AddDays(-1));
+            var spike = prev is { } pt && sel.Kg - pt >= 0.8 ? $" · picco {Fmt.Delta(sel.Kg - pt)} sulla tendenza" : "";
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@Fmt.Kg2(sel.Kg)<small> kg</small></div>
+                <div class="pf-ro-s">@Fmt.Day(sel.Date)@spike</div>
+            </div>
+            @if (Report.TrendAt(sel.Date) is { } tr)
+            {
+                <div class="pf-ro-r">
+                    <div class="pf-ro-v2">@Fmt.Kg(tr)<small> kg</small></div>
+                    <div class="pf-ro-s">tendenza</div>
+                </div>
+            }
+        }
+        else if (Report.CurrentTrend is { } cur && Report.Latest is { } last)
+        {
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@Fmt.Kg(cur)<small> kg</small></div>
+                <div class="pf-ro-s">tendenza al @Fmt.DayShort(last.Date)</div>
+            </div>
+            @if (Report.SlopePerWeek is { } slope)
+            {
+                <div class="pf-ro-r">
+                    <div class="pf-ro-v2 @(slope < -0.05 ? "pf-good-t" : "")">@Fmt.Delta(slope)<small> kg/sett</small></div>
+                    <div class="pf-ro-s">ritmo ultimi 21 giorni</div>
+                </div>
+            }
+        }
+    </div>
+
+    @if (m.Points.Count == 0)
+    {
+        <p class="pf-empty">Nessuna pesata in questo periodo.</p>
+    }
+    else
+    {
+        <svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="@m.Aria">
+            <defs><clipPath id="wclip"><rect x="@F2(X0)" y="@F2(Y0)" width="@F2(X1 - X0)" height="@F2(Y1 - Y0)" /></clipPath></defs>
+            @foreach (var (x, w) in m.Weekends)
+            {
+                <rect class="pf-weekend" x="@F2(x)" y="@F2(Y0)" width="@F2(w)" height="@F2(Y1 - Y0)" />
+            }
+            @foreach (var t in m.YTicks)
+            {
+                var y = m.Y.Map(t);
+                <line class="pf-grid" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(y))" y2="@F2(Crisp(y))" />
+                <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(y + 4)" text-anchor="end">@t.ToString(Math.Abs(t - Math.Round(t)) < 1e-9 ? "0" : "0.0", Fmt.It)</text></g>
+            }
+            @foreach (var (x, label) in m.XTicks)
+            {
+                <g><text class="pf-tick" x="@F2(x)" y="@F2(Y1 + 16)" text-anchor="middle">@label</text></g>
+            }
+            @if (m.ProjPath is { } proj)
+            {
+                <path class="pf-proj" d="@proj" />
+            }
+            @if (m.GoalY is { } gy)
+            {
+                <line class="pf-ref" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(gy)" y2="@F2(gy)" />
+            }
+            @if (m.PacePath is { } pace)
+            {
+                <path class="pf-pace" d="@pace" />
+            }
+            @{
+                // Con tanti giorni i punti si rimpiccioliscono e la tendenza passa sopra, così resta leggibile.
+                var pr = m.Ppd >= 8 ? 4.0 : m.Ppd >= 4 ? 3.0 : 2.2;
+            }
+            @foreach (var p in m.Points)
+            {
+                <circle class="pf-point" cx="@F2(p.x)" cy="@F2(p.y)" r="@F2(pr)" />
+            }
+            <g clip-path="url(#wclip)">
+                @foreach (var (d, faint) in m.TrendRuns)
+                {
+                    <path class="pf-trend @(faint ? "pf-faint" : "")" d="@d" />
+                }
+            </g>
+            @if (m.End is { } end)
+            {
+                <circle class="pf-end" cx="@F2(end.x)" cy="@F2(end.y)" r="4.5" />
+            }
+            @if (m.GoalMarker is { } gm)
+            {
+                <circle class="pf-goal" cx="@F2(gm.x)" cy="@F2(gm.y)" r="4.5" />
+                <g><text class="pf-lbl-m pf-halo" x="@F2(gm.x - 9)" y="@F2(gm.y - 7)" text-anchor="end">obiettivo @GoalText</text></g>
+            }
+            else if (m.GoalY is { } gy2)
+            {
+                <g><text class="pf-lbl-m pf-halo" x="@F2(X1 - 2)" y="@F2(gy2 - 7)" text-anchor="end">obiettivo @GoalText</text></g>
+            }
+            @if (m.BandLabel is { } bl)
+            {
+                <g><text class="pf-lbl-b pf-halo" x="@F2(bl.x)" y="@F2(bl.y)" text-anchor="end">@bl.text</text></g>
+            }
+            @if (m.PaceLabel is { } pl)
+            {
+                <g><text class="pf-lbl-m pf-halo" x="@F2(pl.x)" y="@F2(pl.y)" text-anchor="end">@pl.text</text></g>
+            }
+            @if (m.SelectedAt is { } sp)
+            {
+                <line class="pf-sel-line" x1="@F2(Crisp(sp.x))" x2="@F2(Crisp(sp.x))" y1="@F2(Y0)" y2="@F2(Y1)" />
+                @if (sp.trendY is { } ty)
+                {
+                    <circle class="pf-end" cx="@F2(sp.x)" cy="@F2(ty)" r="3.5" />
+                }
+                <circle class="pf-sel" cx="@F2(sp.x)" cy="@F2(sp.y)" r="5.5" />
+            }
+            @foreach (var p in m.Points)
+            {
+                var day = p.d.Date;
+                <rect class="pf-hit" x="@F2(p.x - Math.Max(m.Ppd, 6) / 2)" y="0" width="@F2(Math.Max(m.Ppd, 6))" height="@F2(H)"
+                      @onclick="() => _selected = _selected == day ? null : day" />
+            }
+        </svg>
+        <ChartKey Items="m.Key" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WeightReport Report { get; set; } = default!;
+    [Parameter] public int Days { get; set; } = 28;
+    [Parameter] public DateOnly Today { get; set; }
+
+    const double W = 358, H = 214, Top = 10, Bottom = 24, Left = 30, Right = 16;
+    const double X0 = Left, X1 = W - Right, Y0 = Top, Y1 = H - Bottom;
+    DateOnly? _selected;
+
+    string GoalText => Math.Abs(Report.GoalKg - Math.Round(Report.GoalKg)) < 0.01 ? Math.Round(Report.GoalKg).ToString("0") : Fmt.Kg(Report.GoalKg);
+
+    sealed record ChartModel(
+        List<(double x, double y, DailyWeight d)> Points, List<(string d, bool faint)> TrendRuns, LinearScale Y, List<double> YTicks,
+        List<(double x, string label)> XTicks, List<(double x, double w)> Weekends, double Ppd, double? GoalY,
+        (double x, double y)? GoalMarker, (double x, double y)? End, string? ProjPath, string? PacePath,
+        (double x, double y, string text)? BandLabel, (double x, double y, string text)? PaceLabel,
+        DailyWeight? Selected, (double x, double y, double? trendY)? SelectedAt, List<(string, string)> Key, string Aria);
+
+    ChartModel Model()
+    {
+        var r = Report;
+        var first = r.Daily.Count > 0 ? r.Daily[0].Date : Today;
+        var start = Days >= 3650 ? first : Today.AddDays(-(Days - 1));
+        var proj = r.Projection;
+        var showProj = proj is not null && proj.To > Today && proj.To.DayNumber - Today.DayNumber <= 42;
+        var end = showProj ? proj!.To : Today;
+        var nDays = end.DayNumber - start.DayNumber + 1;
+        var ppd = (X1 - X0) / nDays;
+        double X(DateOnly d) => X0 + (d.DayNumber - start.DayNumber + 0.5) * ppd;
+
+        var pts = r.Daily.Where(d => d.Date >= start && d.Date <= Today).ToList();
+        var tr = r.Trend.Where(t => t.Date >= start).ToList();
+        var before = r.Trend.LastOrDefault(t => t.Date < start);
+        if (before is not null) tr.Insert(0, before);
+
+        var values = pts.Select(p => p.Kg).Concat(tr.Where(t => t.Date >= start).Select(t => t.Kg)).ToList();
+        if (showProj)
+        {
+            values.Add(proj!.SlowKg);
+            values.Add(proj.FastKg);
+            if (proj.PaceKg is { } pk) values.Add(pk);
+        }
+        var goalVisible = values.Count > 0 && r.GoalKg >= values.Min() - 3;
+        if (goalVisible) values.Add(r.GoalKg);
+        var (lo, hi) = YDomain(values.Count > 0 ? values : new List<double> { 70 }, 0.3, 0.08, 2.0, 0.5);
+        var y = new LinearScale(lo, hi, Y1, Y0);
+        var step = StepFrom(hi - lo, 7, 0.5, 1, 2, 5);
+        var yTicks = Ticks(lo, hi, step);
+
+        // Fine settimana (solo nel passato, se ogni giorno è largo almeno 5 px).
+        var weekends = new List<(double, double)>();
+        if (ppd >= 5)
+        {
+            for (var d = start; d <= Today; d = d.AddDays(1))
+            {
+                if (d.DayOfWeek != DayOfWeek.Saturday) continue;
+                var xa = Math.Max(X(d) - ppd / 2, X0);
+                var xb = Math.Min(X(d.AddDays(1)) + ppd / 2, X(Today) + ppd / 2);
+                if (xb > xa) weekends.Add((xa, xb - xa));
+            }
+            if (start.DayOfWeek == DayOfWeek.Sunday) weekends.Add((X0, ppd));
+        }
+
+        var xTicks = DateTicks(start, end, ppd)
+            .Select(t => (X(t.date), t.label))
+            .Where(t => t.Item1 - 16 >= 0 && t.Item1 + 16 <= W)
+            .ToList();
+
+        // Tendenza: tratti pieni, tratto tenue dove mancano più di 3 giorni di pesate.
+        var runs = new List<(string, bool)>();
+        var run = new List<TrendPoint>();
+        for (var i = 0; i < tr.Count; i++)
+        {
+            if (run.Count > 0 && tr[i].Date.DayNumber - run[^1].Date.DayNumber > 3)
+            {
+                if (run.Count > 1) runs.Add((Line(run.Select(t => (X(t.Date), y.Map(t.Kg)))), false));
+                runs.Add((Line(new[] { (X(run[^1].Date), y.Map(run[^1].Kg)), (X(tr[i].Date), y.Map(tr[i].Kg)) }), true));
+                run = new List<TrendPoint>();
+            }
+            run.Add(tr[i]);
+        }
+        if (run.Count > 1) runs.Add((Line(run.Select(t => (X(t.Date), y.Map(t.Kg)))), false));
+
+        string? projPath = null, pacePath = null;
+        (double, double, string)? bandLabel = null, paceLabel = null;
+        (double, double)? goalMarker = null, endDot = null;
+        if (tr.Count > 0) endDot = (X(tr[^1].Date), y.Map(tr[^1].Kg));
+        if (showProj)
+        {
+            var xa = X(proj!.From);
+            var xg = X(proj.To);
+            projPath = Closed(new[] { (xa, y.Map(proj.FromKg)), (xg, y.Map(proj.SlowKg)), (xg, y.Map(proj.FastKg)) });
+            if (proj.PaceKg is { } pk)
+            {
+                pacePath = Line(new[] { (xa, y.Map(proj.FromKg)), (xg, y.Map(pk)) });
+                paceLabel = null;
+            }
+            bandLabel = null;
+            endDot = (xa, y.Map(proj.FromKg));
+            if (goalVisible) goalMarker = (xg, y.Map(r.GoalKg));
+        }
+
+        var points = pts.Select(p => (X(p.Date), y.Map(p.Kg), p)).ToList();
+        var selected = _selected is { } sd ? pts.FirstOrDefault(p => p.Date == sd) : null;
+        (double, double, double?)? selectedAt = null;
+        if (selected is not null)
+        {
+            var tv = r.TrendAt(selected.Date);
+            selectedAt = (X(selected.Date), y.Map(selected.Kg), tv is null ? null : y.Map(tv.Value));
+        }
+
+        var key = new List<(string, string)> { ("dot", "pesata del mattino"), ("line", "tendenza") };
+        if (showProj)
+        {
+            key.Add(("band", "stima 0,25–0,5 kg/sett"));
+            if (proj!.PaceKg is not null) key.Add(("dots", "ritmo attuale"));
+        }
+        if (goalVisible) key.Add(("dash", "obiettivo"));
+        if (weekends.Count > 0) key.Add(("weekend", "sab–dom"));
+
+        var aria = pts.Count == 0 ? "Grafico del peso" :
+            $"Peso dal {Fmt.DayShort(pts[0].Date)} al {Fmt.DayShort(pts[^1].Date)}: da {Fmt.Kg(pts[0].Kg)} a {Fmt.Kg(pts[^1].Kg)} kg" +
+            (showProj ? $"; stima al {Fmt.DayShort(proj!.To)} tra {Fmt.Kg(proj.FastKg)} e {Fmt.Kg(proj.SlowKg)}" : "");
+
+        return new ChartModel(points, runs, y, yTicks, xTicks, weekends, ppd, goalVisible ? y.Map(r.GoalKg) : null,
+            goalMarker, endDot, projPath, pacePath, bandLabel, paceLabel, selected, selectedAt, key, aria);
+    }
+}

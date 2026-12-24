@@ -1,0 +1,27 @@
+<tr>
+    <td>@Label</td>
+    <td class="num">@(A is { } a ? a.ToString(Format, Fmt.It) : "—")</td>
+    <td class="num pf-muted">@(B is { } b ? b.ToString(Format, Fmt.It) : "—")</td>
+    <td class="num @Css">@(A is { } x && B is { } y ? Fmt.Signed(Math.Round(x - y, Decimals), Format) : "—")</td>
+</tr>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public double? A { get; set; }
+    [Parameter] public double? B { get; set; }
+    [Parameter] public string Format { get; set; } = "0";
+    [Parameter] public bool? LowerIsBetter { get; set; }
+
+    int Decimals => Format.Contains('.') ? Format.Length - Format.IndexOf('.') - 1 : 0;
+
+    string Css
+    {
+        get
+        {
+            if (LowerIsBetter is null || A is null || B is null) return "";
+            var d = Math.Round(A.Value - B.Value, Decimals);
+            if (d == 0) return "";
+            return (d < 0) == LowerIsBetter.Value ? "good" : "warn";
+        }
+    }
+}

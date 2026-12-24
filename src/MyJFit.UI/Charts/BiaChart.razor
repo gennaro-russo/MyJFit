@@ -1,0 +1,85 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+}
+@if (m is null)
+{
+    <p class="pf-empty">Nessun valore di «@Field.Short.ToLowerInvariant()» nelle BIA salvate.</p>
+}
+else
+{
+    <svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="@m.Aria">
+        @foreach (var t in m.Ticks)
+        {
+            <line class="pf-grid" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(m.Y.Map(t)))" y2="@F2(Crisp(m.Y.Map(t)))" />
+            <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(m.Y.Map(t) + 4)" text-anchor="end">@m.TickText(t)</text></g>
+        }
+        @if (m.Points.Count > 1)
+        {
+            <path class="pf-line" d="@Line(m.Points.Select(p => (p.X, p.Y)))" />
+        }
+        @foreach (var p in m.Points)
+        {
+            <circle class="pf-dot" cx="@F2(p.X)" cy="@F2(p.Y)" r="4.5" />
+            <g><text class="pf-tick-b pf-halo" x="@F2(p.X)" y="@F2(p.Y - 10)" text-anchor="@p.Anchor">@Field.Format(p.Value)</text></g>
+            @if (p.ShowDate)
+            {
+                <g><text class="pf-tick" x="@F2(p.X)" y="@F2(Y1 + 16)" text-anchor="@p.Anchor">@p.DateText</text></g>
+            }
+        }
+    </svg>
+    <p class="pf-chart-note">@Field.Label@(Field.Unit.Length > 0 && !Field.Label.Contains('(' + Field.Unit) && Field.Unit is not "%" and not "°" ? $", in {Field.Unit}" : ""): un punto per BIA.@(m.Change is { } c ? $" Dalla prima all'ultima: {c}." : "")</p>
+}
+
+@code {
+    /// <summary>Le BIA dalla più vecchia alla più recente.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<BiaMeasurement> Items { get; set; } = Array.Empty<BiaMeasurement>();
+    [Parameter, EditorRequired] public BiaField Field { get; set; } = default!;
+
+    const double W = 358, H = 180, Top = 24, Bottom = 24, Left = 40, Right = 18;
+    const double X0 = Left, X1 = W - Right, Y0 = Top, Y1 = H - Bottom;
+
+    sealed record Pt(double X, double Y, double Value, string DateText, bool ShowDate, string Anchor);
+    sealed record BiaModel(LinearScale Y, List<double> Ticks, Func<double, string> TickText, List<Pt> Points, string? Change, string Aria);
+
+    BiaModel? Model()
+    {
+        var pts = Items.Where(i => i.Get(Field.Key) is not null).Select(i => (date: i.Date, v: i.Get(Field.Key)!.Value)).ToList();
+        if (pts.Count == 0) return null;
+        var values = pts.Select(p => p.v).ToList();
+        var mean = values.Average();
+        var minSpan = Math.Max(Math.Abs(mean) * 0.06, Math.Pow(10, -Field.Decimals) * 10);
+        var span = Math.Max(values.Max() - values.Min(), minSpan);
+        var step = NiceStep(span * 1.3, 4);
+        var (lo, hi) = YDomain(values, step * 0.6, 0.15, minSpan, step);
+        var y = new LinearScale(lo, hi, Y1, Y0);
+        var ticks = Ticks(lo, hi, step);
+        var tickDecimals = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+        Func<double, string> tickText = t => t.ToString(tickDecimals == 0 ? "#,0" : "#,0." + new string('0', tickDecimals), Fmt.It);
+
+        var first = pts[0].date;
+        var last = pts[^1].date;
+        var days = Math.Max(1, last.DayNumber - first.DayNumber);
+        double X(DateOnly d) => pts.Count == 1 ? (X0 + X1) / 2 : X0 + 14 + (d.DayNumber - first.DayNumber) / (double)days * (X1 - X0 - 28);
+        var years = pts.Select(p => p.date.Year).Distinct().Count() > 1;
+        var list = new List<Pt>();
+        var lastLabelX = double.NegativeInfinity;
+        var lastShown = -1;
+        for (var i = 0; i < pts.Count; i++)
+        {
+            var x = X(pts[i].date);
+            // Le date si scrivono se c'è spazio; l'ultima sempre (al posto della precedente, se sono troppo vicine).
+            var show = i == pts.Count - 1 || x - lastLabelX >= 46;
+            if (i == pts.Count - 1 && x - lastLabelX < 46 && lastShown >= 0)
+                list[lastShown] = list[lastShown] with { ShowDate = false };
+            if (show) { lastLabelX = x; lastShown = i; }
+            var anchor = pts.Count > 1 && i == 0 ? "start" : pts.Count > 1 && i == pts.Count - 1 ? "end" : "middle";
+            var dateText = years ? pts[i].date.ToString("d/M/yy", Fmt.It) : pts[i].date.ToString("d MMM", Fmt.It);
+            list.Add(new Pt(x, y.Map(pts[i].v), pts[i].v, dateText, show, anchor));
+        }
+        string? change = pts.Count > 1 ? BiaView.Delta(Field, pts[^1].v - pts[0].v) : null;
+        var aria = $"{Field.Label}: " + string.Join(", ", pts.Select(p => $"{p.date.ToString("d MMMM yyyy", Fmt.It)} {Field.WithUnit(p.v)}"));
+        return new BiaModel(y, ticks, tickText, list, change, aria);
+    }
+}

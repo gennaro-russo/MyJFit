@@ -1,0 +1,53 @@
+@using MyJFit.Core.Analysis
+@{
+    var r = Record;
+    var href = Link ? RecordView.Href(r) : null;
+    var isNew = Badge && r.IsRecent(Today, NewDays);
+}
+@if (href is not null)
+{
+    <a class="pf-rec @(Mini ? "is-mini" : "")" href="@href">@Content(r, isNew)<Icon Name="chevron" Size="18" /></a>
+}
+else
+{
+    <div class="pf-rec @(Mini ? "is-mini" : "")">@Content(r, isNew)</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PersonalRecord Record { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    /// <summary>Quanti giorni indietro un record si segna come «nuovo».</summary>
+    [Parameter] public int NewDays { get; set; } = 6;
+    /// <summary>L'etichetta «Nuovo» (non serve dove sono tutti nuovi).</summary>
+    [Parameter] public bool Badge { get; set; } = true;
+    [Parameter] public bool Link { get; set; } = true;
+    /// <summary>Riga più corta (nella schermata Oggi): senza quante volte è stato battuto.</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>Solo titolo, quando e valore: per un elenco riassuntivo.</summary>
+    [Parameter] public bool Mini { get; set; }
+    /// <summary>Dettaglio dell'allenamento (non serve dentro la scheda dell'allenamento stesso).</summary>
+    [Parameter] public bool ShowDetail { get; set; } = true;
+
+    RenderFragment Content(PersonalRecord r, bool isNew) => __builder =>
+    {
+        var detail = ShowDetail && !Mini ? RecordView.Detail(r) : null;
+        var before = Mini ? null : RecordView.Before(r, Today);
+        var gain = RecordView.Gain(r);
+        var times = r.History.Count - 1;
+        <span class="pf-rec-text">
+            <span class="pf-rec-title">@r.Title</span>
+            <span class="pf-rec-when">@RecordView.When(r, Today)@(detail is null ? "" : " · " + detail)@(Mini && gain is not null ? " · " + gain : "")</span>
+            @if (before is not null)
+            {
+                <span class="pf-rec-before">@before@(gain is null ? "" : " · " + gain)@(Compact || times < 2 ? "" : $" · battuto {times} volte")</span>
+            }
+        </span>
+        <span class="pf-rec-side">
+            <span class="pf-rec-value">@RecordView.Value(r)</span>
+            @if (isNew)
+            {
+                <span class="pf-badge pf-badge-good">Nuovo</span>
+            }
+        </span>
+    };
+}

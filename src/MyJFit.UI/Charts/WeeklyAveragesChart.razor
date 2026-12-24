@@ -1,0 +1,143 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+}
+@if (m is null)
+{
+    <p class="pf-empty">Servono almeno due settimane di pesate.</p>
+}
+else
+{
+    var shown = _sel is { } si && si >= 0 && si < m.Points.Count ? m.Points[si] : m.Points.LastOrDefault(p => !p.current) ?? m.Points[^1];
+    <div class="pf-chart">
+        <div class="pf-ro">
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@Fmt.Kg2(shown.w.Avg)<small> kg</small></div>
+                <div class="pf-ro-s">@($"{shown.w.Monday.Day:00}/{shown.w.Monday.Month:00}–{shown.w.Sunday.Day:00}/{shown.w.Sunday.Month:00}") · @shown.w.Days @(shown.w.Days == 1 ? "pesata" : "pesate")</div>
+            </div>
+            @if (shown.deltaValue is { } d)
+            {
+                <div class="pf-ro-r">
+                    <div class="pf-ro-v2 @(d < 0 && !shown.unreliable ? "pf-good-t" : "")">@Fmt.Delta(d, 2)<small> kg</small></div>
+                    <div class="pf-ro-s">@(shown.current ? "stessi giorni, sett. prima" : "sulla settimana prima")</div>
+                </div>
+            }
+        </div>
+        <svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="Media del peso settimana per settimana, da lunedì a domenica, con la variazione sulla settimana prima">
+            @foreach (var t in m.Ticks)
+            {
+                <line class="pf-grid" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(m.Y.Map(t)))" y2="@F2(Crisp(m.Y.Map(t)))" />
+                <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(m.Y.Map(t) + 4)" text-anchor="end">@t.ToString(Math.Abs(t - Math.Round(t)) < 1e-9 ? "0" : "0.0", Fmt.It)</text></g>
+            }
+            @for (var i = 0; i < m.Points.Count; i++)
+            {
+                var p = m.Points[i];
+                var isSel = ReferenceEquals(p, shown);
+                if (isSel)
+                {
+                    <line class="pf-sel-line" x1="@F2(Crisp(p.x))" x2="@F2(Crisp(p.x))" y1="@F2(Y0 - 4)" y2="@F2(m.PlotBottom)" />
+                }
+                <circle class="@(p.partial ? "pf-hollow" : "pf-dot")" cx="@F2(p.x)" cy="@F2(p.y)" r="@F2(m.Radius)" />
+                if (isSel)
+                {
+                    <circle class="pf-sel-ring" cx="@F2(p.x)" cy="@F2(p.y)" r="@F2(m.Radius + 3.5)" />
+                }
+                if (p.label)
+                {
+                    <g><text class="@(isSel ? "pf-tick-b" : "pf-tick")" x="@F2(p.x)" y="@F2(m.PlotBottom + 16)" text-anchor="middle">@($"{p.w.Monday.Day:00}/{p.w.Monday.Month:00}")</text></g>
+                }
+                if (m.Roomy)
+                {
+                    <g><text class="pf-lbl pf-halo" x="@F2(p.x)" y="@F2(p.y - m.Radius - 6)" text-anchor="middle">@Fmt.Kg2(p.w.Avg)</text></g>
+                    <g><text class="@p.deltaClass" x="@F2(p.x)" y="@F2(m.PlotBottom + 33)" text-anchor="middle">@p.delta</text></g>
+                }
+            }
+            @if (m.Roomy)
+            {
+                <g><text class="pf-tick" x="@F2(X0 - 6)" y="@F2(m.PlotBottom + 33)" text-anchor="end">Δ</text></g>
+            }
+            @for (var i = 0; i < m.Points.Count; i++)
+            {
+                var idx = i;
+                <rect class="pf-hit" x="@F2(m.Points[i].x - m.Col / 2)" y="0" width="@F2(m.Col)" height="@H" @onclick="() => _sel = idx" />
+            }
+        </svg>
+        <p class="pf-chart-note">○ meno di 4 pesate o settimana in corso. ( ) variazione poco affidabile. * settimana in corso: confronto con gli stessi giorni della settimana prima.@(m.Roomy ? "" : " Tocca un punto per leggerlo.")</p>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public WeightReport Report { get; set; } = default!;
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public int Days { get; set; } = 28;
+    const double W = 358, H = 170, Top = 24, Left = 34, Right = 12;
+    const double X0 = Left, X1 = W - Right, Y0 = Top;
+    int? _sel;
+    int _lastDays = -1;
+
+    sealed record WeekPoint(double x, double y, WeekAverage w, bool partial, bool current, bool label, double? deltaValue, bool unreliable, string delta, string deltaClass);
+
+    sealed record WeekModel(LinearScale Y, List<double> Ticks, List<WeekPoint> Points, bool Roomy, double Col, double Radius, double PlotBottom);
+
+    protected override void OnParametersSet()
+    {
+        // Cambiando periodo torna a mostrare l'ultima settimana completa.
+        if (Days != _lastDays) { _sel = null; _lastDays = Days; }
+    }
+
+    WeekModel? Model()
+    {
+        var start = Days >= 3650 ? DateOnly.MinValue : Today.AddDays(-(Math.Max(Days, 28) - 1));
+        var weeks = Report.Weeks.Where(w => w.Sunday >= start).ToList();
+        if (weeks.Count < 2) return null;
+        var current = WeightAnalysis.MondayOf(Today);
+        var col = (X1 - X0) / weeks.Count;
+        var roomy = col >= 44;
+        // Con poche settimane: valori sopra i punti e riga dei Δ. Con tante: solo i punti, più spazio al grafico.
+        var plotBottom = roomy ? Top + 96 : Top + 118;
+
+        var (lo, hi) = YDomain(weeks.Select(w => w.Avg), 0.15, 0.1, 1.0, 0.5);
+        var step = Math.Max(0.5, NiceStep(hi - lo, 4));
+        lo = Math.Floor(lo / step) * step;
+        hi = Math.Ceiling(hi / step) * step;
+        var y = new LinearScale(lo, hi, plotBottom, Y0);
+        double X(int i) => X0 + col * (i + 0.5);
+
+        // Etichette delle date: una ogni tante, partendo dall'ultima, con almeno ~40 px tra l'una e l'altra.
+        var every = Math.Max(1, (int)Math.Ceiling(40 / col));
+        var radius = roomy ? 5 : Math.Clamp(col / 2 - 1.5, 2.8, 4.5);
+
+        var sameDays = SameDaysDelta(current);
+        var pts = new List<WeekPoint>();
+        for (var i = 0; i < weeks.Count; i++)
+        {
+            var w = weeks[i];
+            var isCurrent = w.Monday == current;
+            var partial = w.Days < 4 || isCurrent;
+            var delta = w.Delta;
+            var unreliable = partial || (i > 0 && weeks[i - 1].Days < 4);
+            if (isCurrent && sameDays is not null) { delta = sameDays; unreliable = false; }
+            string label, cls;
+            if (delta is null) { label = "—"; cls = "pf-tick"; }
+            else
+            {
+                label = Fmt.Delta(delta.Value, 2) + (isCurrent ? "*" : "");
+                if (unreliable) { label = $"({label})"; cls = "pf-tick"; }
+                else cls = delta < 0 ? "pf-tick-b pf-good" : "pf-tick";
+            }
+            pts.Add(new WeekPoint(X(i), y.Map(w.Avg), w, partial, isCurrent, (weeks.Count - 1 - i) % every == 0, delta, unreliable, label, cls));
+        }
+        return new WeekModel(y, Ticks(lo, hi, step), pts, roomy, col, radius, plotBottom);
+    }
+
+    /// <summary>Settimana in corso: media dei giorni da lunedì a oggi contro gli stessi giorni della settimana prima.</summary>
+    double? SameDaysDelta(DateOnly monday)
+    {
+        var days = (int)(Today.DayNumber - monday.DayNumber);
+        var now = Report.Daily.Where(d => d.Date >= monday && d.Date <= Today).ToList();
+        var before = Report.Daily.Where(d => d.Date >= monday.AddDays(-7) && d.Date <= monday.AddDays(-7 + days)).ToList();
+        if (now.Count == 0 || before.Count == 0) return null;
+        return now.Average(d => d.Kg) - before.Average(d => d.Kg);
+    }
+}

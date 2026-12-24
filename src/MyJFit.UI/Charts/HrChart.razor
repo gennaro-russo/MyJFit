@@ -1,0 +1,182 @@
+@using static MyJFit.UI.Charts.ChartMath
+
+@{
+    var m = Model();
+    var st = Stats;
+}
+<div class="pf-chart">
+    <div class="pf-ro" aria-live="polite">
+        @if (m.Selected is { } sel)
+        {
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@sel.bpm<small> bpm</small></div>
+                <div class="pf-ro-s">@($"{sel.minute}:30") · @Profile.BandNames[BandIndex(sel.bpm)]</div>
+            </div>
+            <div class="pf-ro-r">
+                <div class="pf-ro-v2">@KarvonenZone(sel.bpm)</div>
+                <div class="pf-ro-s">Karvonen</div>
+            </div>
+        }
+        else if (st.DriftBpm is { } drift)
+        {
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@Fmt.Delta(drift, 0)<small> bpm</small></div>
+                <div class="pf-ro-s">deriva: @Math.Round(st.FirstHalfAvg ?? 0) → @Math.Round(st.SecondHalfAvg ?? 0) bpm</div>
+            </div>
+            <div class="pf-ro-r">
+                <div class="pf-ro-v2 @(st.IsLongRun && st.AvgHr >= Profile.LongRunAvgLimit ? "pf-warn-v" : "")">@Math.Round(st.AvgHr ?? 0)<small> bpm</small></div>
+                <div class="pf-ro-s">@(st.IsLongRun ? $"media corsa · limite {Profile.LongRunAvgLimit}" : "media")</div>
+            </div>
+        }
+        else
+        {
+            <div class="pf-ro-l">
+                <div class="pf-ro-v">@Math.Round(st.AvgHr ?? 0)<small> bpm</small></div>
+                <div class="pf-ro-s">media</div>
+            </div>
+            <div class="pf-ro-r">
+                <div class="pf-ro-v2">@st.MaxHr<small> bpm</small></div>
+                <div class="pf-ro-s">massima</div>
+            </div>
+        }
+    </div>
+    <svg class="pf-svg" viewBox="0 0 @W @H" role="img" aria-label="@($"Battito durante l'allenamento con le fasce di Mi Fitness: media {Math.Round(st.AvgHr ?? 0)}, massimo {st.MaxHr}")">
+        @for (var z = 0; z < 5; z++)
+        {
+            var ya = m.Y.Map(m.Edges[z + 1]);
+            var yb = m.Y.Map(m.Edges[z]);
+            if (yb - ya <= 0) continue;
+            <rect class="@($"pf-z{z + 1} pf-wash")" x="@F2(X0)" y="@F2(ya)" width="@F2(X1 - X0)" height="@F2(yb - ya)" />
+        }
+        @foreach (var b in Thresholds)
+        {
+            if (b <= m.Y.D0 || b >= m.Y.D1) continue;
+            <line class="@(b == Profile.AnaerobicFrom ? "pf-sep152" : "pf-zsep")" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(Crisp(m.Y.Map(b)))" y2="@F2(Crisp(m.Y.Map(b)))" />
+            <g><text class="@(b == Profile.AnaerobicFrom ? "pf-tick-b" : "pf-tick")" x="@F2(X0 - 6)" y="@F2(m.Y.Map(b) + 4)" text-anchor="end">@b</text></g>
+        }
+        @foreach (var g in st.Gaps)
+        {
+            <rect class="pf-gap" x="@F2(m.X.Map(g.StartSec))" y="@F2(Y0)" width="@F2(Math.Max(1, m.X.Map(g.EndSec) - m.X.Map(g.StartSec)))" height="@F2(Y1 - Y0)" />
+        }
+        @if (st.Workout.Kind == WorkoutKind.Run)
+        {
+            var y150 = m.Y.Map(Profile.LongRunAvgLimit);
+            <line class="pf-ref" x1="@F2(X0)" x2="@F2(X1)" y1="@F2(y150)" y2="@F2(y150)" />
+        }
+        @foreach (var seg in m.Segments)
+        {
+            <path class="pf-hr" d="@seg" />
+        }
+        @foreach (var s in m.Spikes)
+        {
+            <line class="pf-stem" x1="@F2(s.x)" x2="@F2(s.x)" y1="@F2(s.baseY - 2)" y2="@F2(s.peakY + 4)" />
+            <circle class="pf-spike" cx="@F2(s.x)" cy="@F2(s.peakY)" r="4" />
+        }
+        @foreach (var (x, label, anchor) in m.XTicks)
+        {
+            <g><text class="pf-tick" x="@F2(x)" y="@F2(Y1 + 16)" text-anchor="@anchor">@label</text></g>
+        }
+        @if (m.Selected is { } sl)
+        {
+            <line class="pf-sel-line" x1="@F2(Crisp(sl.x))" x2="@F2(Crisp(sl.x))" y1="@F2(Y0)" y2="@F2(Y1)" />
+            <circle class="pf-sel" cx="@F2(sl.x)" cy="@F2(m.Y.Map(sl.bpm))" r="4.5" />
+        }
+        @for (var minute = 0; minute * 60 < m.Duration; minute++)
+        {
+            var mm = minute;
+            <rect class="pf-hit" x="@F2(m.X.Map(mm * 60))" y="0" width="@F2(Math.Max(3, m.X.Map(60) - m.X.Map(0)))" height="@F2(H)"
+                  @onclick="() => _minute = _minute == mm ? null : mm" />
+        }
+    </svg>
+    <ChartKey Items="ZoneKey" />
+    <ChartKey Items="m.Key" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public WorkoutStats Stats { get; set; } = default!;
+    [Parameter, EditorRequired] public Profile Profile { get; set; } = default!;
+    const double W = 358, H = 212, Top = 8, Bottom = 24, Left = 30, Right = 12;
+    const double X0 = Left, X1 = W - Right, Y0 = Top, Y1 = H - Bottom;
+    int? _minute;
+
+    int[] Thresholds => Profile.BandThresholds;
+
+    static readonly (string, string)[] ZoneKey = Enumerable.Range(0, 5).Select(i => ($"zone{i + 1}", Profile.BandNames[i])).ToArray();
+
+    string KarvonenZone(int bpm)
+    {
+        var t = Profile.ZoneThresholds;
+        var i = 0;
+        while (i < t.Length && bpm >= t[i]) i++;
+        return i == 0 ? "sotto Z1" : $"Z{i}";
+    }
+
+    int BandIndex(double bpm)
+    {
+        var i = 0;
+        while (i < Thresholds.Length && bpm >= Thresholds[i]) i++;
+        return i;
+    }
+
+    sealed record HrModel(LinearScale X, LinearScale Y, double[] Edges, List<string> Segments,
+        List<(double x, double baseY, double peakY)> Spikes, List<(double x, string label, string anchor)> XTicks,
+        int Duration, (double x, int bpm, int minute)? Selected, List<(string, string)> Key);
+
+    HrModel Model()
+    {
+        var w = Stats.Workout;
+        var hr = w.Hr.OrderBy(h => h.Sec).ToList();
+        var dur = Math.Max(60, (int)(w.End - w.Start).TotalSeconds);
+        var lo = Math.Min(100, hr.Count > 0 ? (int)Math.Floor((hr.Min(h => h.Bpm) - 3) / 10.0) * 10 : 100);
+        var hi = Math.Max(190, hr.Count > 0 ? Math.Min(210, (int)Math.Ceiling((hr.Max(h => h.Bpm) + 3) / 10.0) * 10) : 190);
+        var x = new LinearScale(0, dur, X0, X1);
+        var y = new LinearScale(lo, hi, Y1, Y0);
+        var edges = new double[] { lo }.Concat(Thresholds.Select(t => (double)t)).Append(hi).ToArray();
+
+        bool InSpike(int sec) => Stats.Spikes.Any(s => sec >= s.StartSec && sec < s.EndSec);
+        // Medie su 10 secondi senza i picchi; la linea si interrompe sui buchi.
+        var bins = hr.Where(h => !InSpike(h.Sec)).GroupBy(h => h.Sec / 10).OrderBy(g => g.Key)
+            .Select(g => (t: g.Key * 10 + 5, v: g.Average(h => h.Bpm))).ToList();
+        var segments = new List<string>();
+        var cur = new List<(double, double)>();
+        for (var i = 0; i < bins.Count; i++)
+        {
+            if (cur.Count > 0 && Stats.Gaps.Any(g => g.StartSec >= bins[i - 1].t - 10 && g.StartSec < bins[i].t))
+            {
+                if (cur.Count > 1) segments.Add(Line(cur));
+                cur = new List<(double, double)>();
+            }
+            cur.Add((x.Map(bins[i].t), y.Map(bins[i].v)));
+        }
+        if (cur.Count > 1) segments.Add(Line(cur));
+
+        var spikes = Stats.Spikes.Select(s =>
+        {
+            var around = hr.Where(h => (h.Sec >= s.StartSec - 30 && h.Sec < s.StartSec) || (h.Sec >= s.EndSec && h.Sec < s.EndSec + 30)).ToList();
+            var baseBpm = around.Count > 0 ? around.Average(h => h.Bpm) : s.PeakBpm - s.Rise;
+            return (x.Map((s.StartSec + s.EndSec) / 2.0), y.Map(baseBpm), y.Map(s.PeakBpm));
+        }).ToList();
+
+        var stepMin = dur >= 50 * 60 ? 15 : 10;
+        var ticks = new List<(double, string, string)>();
+        for (var mm = 0; mm * 60 <= dur; mm += stepMin) ticks.Add((x.Map(mm * 60), mm.ToString(), mm == 0 ? "start" : "middle"));
+        if (ticks.Count > 0)
+        {
+            var lastTick = ticks[^1];
+            ticks[^1] = (lastTick.Item1, lastTick.Item2 + " min", lastTick.Item1 > X1 - 24 ? "end" : "middle");
+        }
+
+        (double, int, int)? selected = null;
+        if (_minute is { } sm)
+        {
+            var inMinute = hr.Where(h => h.Sec >= sm * 60 && h.Sec < sm * 60 + 60 && !InSpike(h.Sec)).ToList();
+            if (inMinute.Count > 0) selected = (x.Map(sm * 60 + 30), (int)Math.Round(inMinute.Average(h => h.Bpm)), sm);
+        }
+
+        var key = new List<(string, string)> { ("hr", "FC (10 s)") };
+        if (Stats.Workout.Kind == WorkoutKind.Run) key.Add(("dash", $"limite media corsa lunga {Profile.LongRunAvgLimit}"));
+        if (Stats.Spikes.Count > 0) key.Add(("ring", "picco escluso"));
+        if (Stats.Gaps.Count > 0) key.Add(("gap", "senza dati"));
+        return new HrModel(x, y, edges, segments, spikes, ticks, dur, selected, key);
+    }
+}

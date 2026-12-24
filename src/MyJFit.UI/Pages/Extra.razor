@@ -1,0 +1,51 @@
+@page "/diario/extra"
+@inherits PfComponent
+
+@{
+    var today = S.Today;
+    var foods = State.Store.FoodMap();
+    var list = Diary.Extras(State.Store, today.AddDays(-29), today);
+    double Kcal(IEnumerable<DiaryEntry> es) => es.Sum(e => NutritionMath.Of(e, foods).Kcal);
+    var last7 = list.Where(e => e.Date > today.AddDays(-7)).ToList();
+    var days30 = list.Select(e => e.Date).Distinct().Count();
+}
+<PageHeader Title="Extra" Subtitle="Fuori pasto o fuori programma, ultimi 30 giorni" Back="diario">
+    <Actions><InfoButton Topic="diario-extra" Label="extra" /></Actions>
+</PageHeader>
+
+<section class="pf-card">
+    <div class="pf-kv-row">
+        <div class="pf-kv">
+            <span class="pf-kv-label">Ultimi 7 giorni</span>
+            <span class="pf-kv-value">@Fmt.N(Kcal(last7))<small> kcal</small></span>
+            <span class="pf-kv-note">@last7.Count @(last7.Count == 1 ? "extra" : "extra") in @last7.Select(e => e.Date).Distinct().Count() @(last7.Select(e => e.Date).Distinct().Count() == 1 ? "giorno" : "giorni")</span>
+        </div>
+        <div class="pf-kv">
+            <span class="pf-kv-label">Ultimi 30 giorni</span>
+            <span class="pf-kv-value">@Fmt.N(Kcal(list))<small> kcal</small></span>
+            <span class="pf-kv-note">@list.Count extra in @days30 @(days30 == 1 ? "giorno" : "giorni")</span>
+        </div>
+    </div>
+</section>
+
+@if (list.Count == 0)
+{
+    <section class="pf-card"><p class="pf-empty">Nessun extra negli ultimi 30 giorni.</p></section>
+}
+@foreach (var g in list.GroupBy(e => e.Date))
+{
+    <section class="pf-card">
+        <a class="pf-card-head pf-head-link" href="@DiarioGiorni.DayHref(g.Key)">
+            <h2>@Fmt.Day(g.Key)</h2>
+            <span class="pf-meal-kcal">@Fmt.N(Kcal(g)) kcal<Icon Name="chevron" Size="18" /></span>
+        </a>
+        @foreach (var e in g)
+        {
+            <div class="pf-extra-row">
+                <span class="pf-extra-time">@(e.Time?.ToString("HH:mm") ?? "")</span>
+                <span class="pf-extra-name">@e.Name<small>@(e.Meal == Meal.Extra ? "fuori pasto" : "fuori programma a " + Diary.MealName(e.Meal).ToLowerInvariant())@(e.Quick is not null ? " · stima" : "")</small></span>
+                <strong>@Fmt.N(NutritionMath.Of(e, foods).Kcal) kcal</strong>
+            </div>
+        }
+    </section>
+}

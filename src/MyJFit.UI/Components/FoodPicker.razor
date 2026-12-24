@@ -1,0 +1,502 @@
+@using MyJFit.Core.Nutrition
+@inject AppState State
+@inject OpenFoodFactsClient Off
+@inject NavigationManager Nav
+
+@if (Open)
+{
+    <div class="pf-scrim" @onclick="Close"></div>
+    <section class="pf-sheet pf-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <div class="pf-sheet-grip"></div>
+        <h2 id="picker-title">@Title</h2>
+
+        @if (_menu is { } m)
+        {
+            var size = ReadyCatalog.MenuSizes[m.Size];
+            var drink = ReadyCatalog.Find(m.Drink);
+            var parts = ReadyCatalog.MenuParts(m.Main, size, ReadyCatalog.Get(m.Side), drink, ReadyCatalog.Find(m.Sauce));
+            var total = Nutrients.Zero;
+            foreach (var p in parts) total += p.Item.Of(p.Amount);
+            <p class="pf-pick-sel"><strong>@ReadyCatalog.MenuTitle(m.Main, size)</strong><small>@m.Main.Chain · @(m.Main.MenuName ?? m.Main.Name), contorno e bevanda da @size.DrinkLabel</small></p>
+            <Segmented T="int" Label="Formato del menu" Options="MenuSizeOptions" Value="m.Size" ValueChanged="SetMenuSize" />
+
+            <h3 class="pf-pick-h">Contorno</h3>
+            <div class="pf-chips" role="radiogroup" aria-label="Contorno">
+                @foreach (var k in size.Sides)
+                {
+                    var it = ReadyCatalog.Get(k);
+                    var on = k == m.Side;
+                    <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" class="pf-chip @(on ? "pf-chip-primary" : "")" @onclick="() => m.Side = k">@(it.Short ?? it.Name)</button>
+                }
+            </div>
+
+            <h3 class="pf-pick-h">Bevanda</h3>
+            <div class="pf-chips" role="radiogroup" aria-label="Bevanda">
+                @foreach (var k in ReadyCatalog.MenuDrinks)
+                {
+                    var it = ReadyCatalog.Get(k);
+                    var on = k == m.Drink;
+                    <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" class="pf-chip @(on ? "pf-chip-primary" : "")" @onclick="() => m.Drink = k">@(it.Short ?? it.Name)</button>
+                }
+            </div>
+            @if (drink is null)
+            {
+                <p class="pf-muted pf-small">Scegli la bevanda: cambia molto il totale (una Coca-Cola da 0,4 L ha 168 kcal, la Zero 1).</p>
+            }
+
+            <h3 class="pf-pick-h">Salsa</h3>
+            <div class="pf-chips" role="radiogroup" aria-label="Salsa">
+                <button type="button" role="radio" aria-checked="@(m.Sauce is null ? "true" : "false")" class="pf-chip @(m.Sauce is null ? "pf-chip-primary" : "")" @onclick="() => m.Sauce = null">Nessuna</button>
+                @foreach (var k in ReadyCatalog.MenuSauces)
+                {
+                    var it = ReadyCatalog.Get(k);
+                    var on = k == m.Sauce;
+                    <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" class="pf-chip @(on ? "pf-chip-primary" : "")" @onclick="() => m.Sauce = k">@(it.Short ?? it.Name)</button>
+                }
+            </div>
+
+            <div class="pf-menu-parts">
+                @foreach (var (it, amt) in parts)
+                {
+                    <div><span>@it.Name<small>@AmountText(it, amt)</small></span><strong>@Fmt.N(it.Of(amt).Kcal) kcal</strong></div>
+                }
+            </div>
+            <MacroSummary N="total" Big="true" />
+            <div class="pf-actions">
+                <button type="button" class="pf-btn pf-btn-ghost" @onclick="() => _menu = null">Indietro</button>
+                <button type="button" class="pf-btn pf-btn-primary" disabled="@(drink is null)" @onclick="ConfirmMenu"><Icon Name="plus" Size="20" />Aggiungi</button>
+            </div>
+        }
+        else if (_selected is null)
+        {
+            @if (TabOptions.Count > 1)
+            {
+                <Segmented T="int" Label="Cosa aggiungere" Options="TabOptions" Value="_tab" ValueChanged="v => _tab = v" />
+            }
+            @if (_tab == 2)
+            {
+                <p class="pf-muted pf-small">Per quello di cui non sai gli ingredienti: una fetta di torta, un cornetto al bar. Bastano nome e calorie; i macronutrienti se li conosci.</p>
+                <label class="pf-field"><span>Cosa</span><input type="text" @bind="_qName" @bind:event="oninput" placeholder="Per esempio: cornetto al bar" /></label>
+                <div class="pf-form-grid">
+                    <label class="pf-field"><span>Calorie stimate (kcal)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_qKcal" @bind:event="oninput" /></label>
+                    <label class="pf-field"><span>Proteine (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_qP" /></label>
+                    <label class="pf-field"><span>Carboidrati (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_qC" /></label>
+                    <label class="pf-field"><span>Grassi (g)</span><input type="number" inputmode="decimal" min="0" step="any" @bind="_qF" /></label>
+                </div>
+                <button type="button" class="pf-btn pf-btn-primary pf-wide" disabled="@(string.IsNullOrWhiteSpace(_qName) || (_qKcal ?? 0) <= 0)" @onclick="ConfirmQuick">
+                    <Icon Name="plus" Size="20" />Aggiungi la stima
+                </button>
+            }
+            else if (_tab == 3)
+            {
+                var (menus, items) = ReadyCatalog.Search(_rq);
+                var showMenus = OnItems.HasDelegate && menus.Count > 0;
+                <div class="pf-search">
+                    <Icon Name="search" Size="20" />
+                    <input type="search" placeholder="Big Mac, patatine, Coca-Cola…" @bind="_rq" @bind:event="oninput" aria-label="Cerca tra i prodotti pronti" />
+                </div>
+                <p class="pf-muted pf-small">McDonald's Italia: valori dichiarati sul sito ufficiale, ricette standard senza modifiche (controllati a @ReadyCatalog.Checked).</p>
+                @if (showMenus)
+                {
+                    <h3 class="pf-pick-h">Menu · con contorno e bevanda</h3>
+                    <div class="pf-pick-list">
+                        @foreach (var mm in menus)
+                        {
+                            var small = ReadyCatalog.MenuBase(mm, ReadyCatalog.MenuSizes[0]).Kcal;
+                            var large = ReadyCatalog.MenuBase(mm, ReadyCatalog.MenuSizes[1]).Kcal;
+                            <button type="button" class="pf-pick" @onclick="() => StartMenu(mm)">
+                                <span>@(mm.MenuName ?? mm.Name) Menu<small>Small @Fmt.N(small) · Large @Fmt.N(large) kcal, più la bevanda</small></span>
+                                <Icon Name="chevron" Size="18" />
+                            </button>
+                        }
+                    </div>
+                }
+                @foreach (var g in items.GroupBy(i => i.Group))
+                {
+                    <h3 class="pf-pick-h">@ReadyCatalog.GroupName(g.Key)</h3>
+                    <div class="pf-pick-list">
+                        @foreach (var it in g)
+                        {
+                            var amt = it.DefaultAmount;
+                            var n = it.Of(amt);
+                            <button type="button" class="pf-pick" @onclick="() => PickReady(it)">
+                                <span>@it.Name<small>@AmountText(it, amt)@(n.Protein + n.Carbs + n.Fat > 0.5 ? $" · P {Fmt.N(n.Protein)} · C {Fmt.N(n.Carbs)} · G {Fmt.N(n.Fat)}" : "")</small></span>
+                                <strong>@Fmt.N(n.Kcal) kcal</strong>
+                            </button>
+                        }
+                    </div>
+                }
+                @if (!showMenus && items.Count == 0)
+                {
+                    <p class="pf-muted pf-small">Nessun prodotto trovato con «@_rq».</p>
+                }
+                <p class="pf-muted pf-small pf-gap-top">
+                    Altri locali o piatti pronti del supermercato: cerca la confezione in «Alimenti» (Open Food Facts) oppure
+                    <button type="button" class="pf-link pf-small" @onclick="NewReadyFood">aggiungilo con i valori per porzione</button>.
+                </p>
+            }
+            else if (_tab == 0)
+            {
+                var dishes = State.Store.GetDishes();
+                var map = State.Store.FoodMap();
+                @if (dishes.Count == 0)
+                {
+                    <p class="pf-empty">Nessun piatto salvato. Puoi crearne uno da «I miei piatti» o salvare come piatto qualcosa che hai già messo nel diario.</p>
+                }
+                <div class="pf-pick-list">
+                    @foreach (var d in dishes)
+                    {
+                        var n = NutritionMath.Of(d.Items, map);
+                        <button type="button" class="pf-pick" @onclick="() => PickDish(d)">
+                            <span>@d.Name<small>@d.Items.Count @(d.Items.Count == 1 ? "ingrediente" : "ingredienti") · P @Fmt.N(n.Protein) · C @Fmt.N(n.Carbs) · G @Fmt.N(n.Fat)</small></span>
+                            <strong>@Fmt.N(n.Kcal) kcal</strong>
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                var all = State.Store.GetFoods();
+                var q = (_q ?? "").Trim();
+                var shown = string.IsNullOrEmpty(q) ? all : all.Where(f => Matches(f, q)).ToList();
+                <div class="pf-search">
+                    <Icon Name="search" Size="20" />
+                    <input type="search" placeholder="Cerca un alimento" @bind="_q" @bind:event="oninput" @onkeydown="Key" aria-label="Cerca un alimento" />
+                </div>
+                <div class="pf-pick-list">
+                    @foreach (var f in shown.Take(60))
+                    {
+                        <button type="button" class="pf-pick" @onclick="() => PickFood(f)">
+                            <span>@f.Name<small>@(f.Brand is null ? "" : f.Brand + " · ")P @Fmt.N(f.Protein, 1) · C @Fmt.N(f.Carbs, 1) · G @Fmt.N(f.Fat, 1) per 100 @f.Unit</small></span>
+                            <strong>@Fmt.N(f.Kcal) kcal</strong>
+                        </button>
+                    }
+                    @if (shown.Count == 0)
+                    {
+                        <p class="pf-muted pf-small">Non c'è tra i tuoi alimenti.</p>
+                    }
+                </div>
+                @if (q.Length >= 2)
+                {
+                    <button type="button" class="pf-btn pf-wide" disabled="@_busy" @onclick="SearchOff">
+                        <Icon Name="search" Size="20" />@(_busy ? "Cerco…" : "Cerca su Open Food Facts")
+                    </button>
+                }
+                @if (_error is not null)
+                {
+                    <p class="pf-callout pf-callout-warn">@_error</p>
+                }
+                @if (_off is { } results)
+                {
+                    <h3 class="pf-pick-h">Open Food Facts · @results.Count risultati</h3>
+                    <div class="pf-pick-list">
+                        @foreach (var p in results)
+                        {
+                            <button type="button" class="pf-pick @(p.Complete ? "" : "is-dim")" disabled="@(!p.Complete)" @onclick="() => PickOff(p)">
+                                <span>@p.Name<small>@(p.Brand is null ? "" : p.Brand + " · ")@(p.Quantity is null ? "" : p.Quantity + " · ")@(p.Complete ? $"P {Fmt.N(p.Protein ?? 0, 1)} · C {Fmt.N(p.Carbs ?? 0, 1)} · G {Fmt.N(p.Fat ?? 0, 1)}" : "valori incompleti")</small></span>
+                                <strong>@(p.Kcal is { } k ? Fmt.N(k) + " kcal" : "—")</strong>
+                            </button>
+                        }
+                    </div>
+                    <p class="pf-muted pf-small">Dati da Open Food Facts (licenza ODbL), copiati dalle etichette dai volontari: controlla che corrispondano alla tua confezione.</p>
+                }
+                <button type="button" class="pf-link pf-small pf-gap-top" @onclick="NewFood">Nuovo alimento a mano</button>
+            }
+        }
+        else
+        {
+            var f = _selected;
+            var amount = ParseAmount();
+            var grams = _byPieces ? NutritionMath.GramsFor(f, amount) : amount;
+            var n = NutritionMath.Of(f, grams);
+            var quick = QuickAmounts(f);
+            <p class="pf-pick-sel"><strong>@f.Display</strong><small>@RefText(f)</small></p>
+            @if (quick.Count > 0)
+            {
+                <div class="pf-chips" role="radiogroup" aria-label="Quantità tipiche">
+                    @foreach (var (label, pieces, amt) in quick)
+                    {
+                        var on = pieces == _byPieces && Math.Abs(amt - amount) < 0.01;
+                        <button type="button" role="radio" aria-checked="@(on ? "true" : "false")" class="pf-chip @(on ? "pf-chip-primary" : "")"
+                                @onclick="() => SetQuick(pieces, amt)">@label</button>
+                    }
+                </div>
+            }
+            <div class="pf-qty-big">
+                <input type="number" inputmode="decimal" min="0" step="any" @bind="_amount" @bind:event="oninput" aria-label="Quantità" />
+                @if (f.PieceName is not null)
+                {
+                    <Segmented T="bool" Small="true" Label="Unità" Options="@(new[] { (false, f.Unit), (true, f.PieceName) })" Value="_byPieces" ValueChanged="SetPieces" />
+                }
+                else
+                {
+                    <span class="pf-qty-unit">@f.Unit</span>
+                }
+            </div>
+            @if (_byPieces)
+            {
+                <p class="pf-muted pf-small">1 @f.PieceName = @G(f.PieceGrams ?? 1) @f.Unit@(Math.Abs(amount - 1) < 1e-9 ? "" : $" · {G(amount)} {PortionRow.Plural(f.PieceName!, amount)} = {G(grams)} {f.Unit}")</p>
+            }
+            <MacroSummary N="n" Big="true" />
+            <div class="pf-actions">
+                <button type="button" class="pf-btn pf-btn-ghost" @onclick="Back">Indietro</button>
+                <button type="button" class="pf-btn pf-btn-primary" disabled="@(amount <= 0)" @onclick="Confirm"><Icon Name="plus" Size="20" />Aggiungi</button>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public string Title { get; set; } = "Aggiungi";
+    [Parameter] public bool AllowDishes { get; set; } = true;
+    [Parameter] public EventCallback<Dish> OnDish { get; set; }
+    [Parameter] public EventCallback<(Food food, Portion portion)> OnFood { get; set; }
+    /// <summary>Più alimenti insieme (un menu): nome della voce e quantità.</summary>
+    [Parameter] public EventCallback<(string name, List<Portion> items)> OnItems { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public bool AllowQuick { get; set; }
+    [Parameter] public EventCallback<(string name, QuickNutrients quick)> OnQuick { get; set; }
+
+    IReadOnlyList<(int, string)> TabOptions
+    {
+        get
+        {
+            var list = new List<(int, string)>();
+            if (AllowDishes) list.Add((0, "Piatti"));
+            list.Add((1, "Alimenti"));
+            list.Add((3, "Pronti"));
+            if (AllowQuick) list.Add((2, "Stima"));
+            return list;
+        }
+    }
+
+    static readonly IReadOnlyList<(int, string)> MenuSizeOptions =
+        ReadyCatalog.MenuSizes.Select((s, i) => (i, s.Name)).ToList();
+
+    sealed class MenuDraft
+    {
+        public required ReadyItem Main { get; init; }
+        public int Size { get; set; }
+        public string Side { get; set; } = "";
+        public string? Drink { get; set; }
+        public string? Sauce { get; set; }
+    }
+
+    int _tab;
+    string? _qName;
+    double? _qKcal, _qP, _qC, _qF;
+    string? _q, _rq;
+    Food? _selected;
+    ReadyItem? _ready;
+    MenuDraft? _menu;
+    string? _amount;
+    bool _byPieces;
+    List<OffProduct>? _off;
+    bool _busy;
+    string? _error;
+    bool _wasOpen;
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !_wasOpen)
+        {
+            _tab = AllowDishes ? 0 : 1;
+            _qName = null;
+            _qKcal = _qP = _qC = _qF = null;
+            _q = _rq = null;
+            _selected = null;
+            _ready = null;
+            _menu = null;
+            _off = null;
+            _error = null;
+        }
+        _wasOpen = Open;
+    }
+
+    static bool Matches(Food f, string q) =>
+        f.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase) || (f.Brand?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false);
+
+    static string Num(double v) => Math.Round(v, 2).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Grammi o pezzi senza zeri inutili: 235, 18,15, 1,5.</summary>
+    static string G(double v) => Math.Round(v, 2).ToString("#,0.##", Fmt.It);
+
+    double ParseAmount() =>
+        double.TryParse((_amount ?? "").Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0;
+
+    /// <summary>«1 panino · 235 g», «6 pezzi · 109 g», «0,4 L».</summary>
+    static string AmountText(ReadyItem it, double amount)
+    {
+        var size = it.Sizes.FirstOrDefault(s => Math.Abs(s.Amount - amount) < 0.01);
+        if (it.Piece is null) return size?.Label ?? $"{Fmt.N(amount)} {it.Unit}";
+        return $"{Fmt.N(amount, amount % 1 == 0 ? 0 : 1)} {PortionRow.Plural(it.Piece, amount)} · {Fmt.N(it.GramsOf(amount))} {it.Unit}";
+    }
+
+    /// <summary>Riferimento dei valori: un pezzo se l'alimento si conta a pezzi, altrimenti 100 g.</summary>
+    static string RefText(Food f)
+    {
+        if (f.PieceName is not null && f.PieceGrams is > 0 and var g)
+        {
+            var n = NutritionMath.Of(f, g);
+            return $"1 {f.PieceName} ({G(g)} {f.Unit}): {Fmt.N(n.Kcal)} kcal · P {Fmt.N(n.Protein, 1)} · C {Fmt.N(n.Carbs, 1)} · G {Fmt.N(n.Fat, 1)}";
+        }
+        return $"per 100 {f.Unit}: {Fmt.N(f.Kcal)} kcal · P {Fmt.N(f.Protein, 1)} · C {Fmt.N(f.Carbs, 1)} · G {Fmt.N(f.Fat, 1)}";
+    }
+
+    /// <summary>Quantità da scegliere con un tocco: le misure del prodotto pronto e la confezione intera.</summary>
+    List<(string Label, bool Pieces, double Amount)> QuickAmounts(Food f)
+    {
+        var list = new List<(string, bool, double)>();
+        if (_ready is { Sizes.Count: > 1 } r)
+        {
+            var pieces = r.Piece is not null && f.PieceName is not null;
+            foreach (var s in r.Sizes) list.Add((s.Label, pieces, pieces ? s.Amount : r.GramsOf(s.Amount)));
+        }
+        if (f.PackGrams is > 0 and var pack && (f.PieceGrams is not { } pg || Math.Abs(pg - pack) > 0.5))
+        {
+            if (f.PieceName is not null && f.PieceGrams is > 0) list.Add(($"1 {f.PieceName} · {Fmt.N(f.PieceGrams.Value)} {f.Unit}", true, 1));
+            list.Add(($"1 confezione · {Fmt.N(pack)} {f.Unit}", false, pack));
+        }
+        return list;
+    }
+
+    void SetQuick(bool pieces, double amount)
+    {
+        _byPieces = pieces;
+        _amount = Num(amount);
+    }
+
+    Task Close() => OnClose.InvokeAsync();
+
+    async Task PickDish(Dish d) => await OnDish.InvokeAsync(d);
+
+    void PickFood(Food f)
+    {
+        _selected = f;
+        _ready = null;
+        _byPieces = f.PieceName is not null;
+        _amount = _byPieces ? "1" : "100";
+    }
+
+    void PickReady(ReadyItem it)
+    {
+        var food = ReadyCatalog.EnsureFood(State.Store, it);
+        _selected = food;
+        _ready = it;
+        _byPieces = it.Piece is not null && food.PieceName is not null;
+        _amount = Num(_byPieces ? it.DefaultAmount : it.GramsOf(it.DefaultAmount));
+    }
+
+    void Back()
+    {
+        _selected = null;
+        _ready = null;
+    }
+
+    void StartMenu(ReadyItem main) =>
+        _menu = new MenuDraft { Main = main, Size = 0, Side = ReadyCatalog.MenuSizes[0].SideKey };
+
+    void SetMenuSize(int i)
+    {
+        if (_menu is not { } m || i == m.Size) return;
+        var old = ReadyCatalog.MenuSizes[m.Size];
+        var now = ReadyCatalog.MenuSizes[i];
+        // Le patatine seguono il formato (medie ↔ grandi); una scelta diversa resta se c'è anche nell'altro formato.
+        if (m.Side == old.SideKey || !now.Sides.Contains(m.Side)) m.Side = now.SideKey;
+        m.Size = i;
+    }
+
+    async Task ConfirmMenu()
+    {
+        if (_menu is not { } m || m.Drink is null) return;
+        var size = ReadyCatalog.MenuSizes[m.Size];
+        var parts = ReadyCatalog.MenuParts(m.Main, size, ReadyCatalog.Get(m.Side), ReadyCatalog.Find(m.Drink), ReadyCatalog.Find(m.Sauce));
+        var items = parts.Select(p => ReadyCatalog.PortionOf(ReadyCatalog.EnsureFood(State.Store, p.Item), p.Item, p.Amount)).ToList();
+        var name = ReadyCatalog.MenuTitle(m.Main, size);
+        _menu = null;
+        await OnItems.InvokeAsync((name, items));
+    }
+
+    void SetPieces(bool pieces)
+    {
+        if (_selected is null || pieces == _byPieces) return;
+        var amount = ParseAmount();
+        var per = _selected.PieceGrams ?? 1;
+        _amount = Num(pieces ? amount / per : amount * per);
+        _byPieces = pieces;
+    }
+
+    async Task Key(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && (_q ?? "").Trim().Length >= 2) await SearchOff();
+    }
+
+    async Task SearchOff()
+    {
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            _off = await Off.SearchAsync(_q ?? "");
+            if (_off.Count == 0) _error = "Nessun prodotto trovato: prova con un'altra parola o con il codice a barre.";
+        }
+        catch (Exception ex)
+        {
+            _error = "Ricerca non riuscita (" + ex.Message + "). Controlla la connessione.";
+        }
+        finally { _busy = false; }
+    }
+
+    void PickOff(OffProduct p)
+    {
+        // Se l'ho già salvato (stesso codice a barre) uso quello.
+        var existing = State.Store.GetFoods(includeArchived: true).FirstOrDefault(f => !string.IsNullOrEmpty(p.Code) && f.Barcode == p.Code);
+        var food = existing ?? p.ToFood();
+        if (existing is null) State.Store.SaveFood(food);
+        else
+        {
+            var changed = false;
+            if (existing.Archived) { existing.Archived = false; changed = true; }
+            // Alimenti salvati con versioni precedenti: aggiungo porzione e confezione se ora le conosco.
+            if (existing.PackGrams is null && p.Pack is not null) { existing.PackGrams = p.Pack; changed = true; }
+            if (existing.PieceName is null && p.Serving is not null) { existing.PieceName = "porzione"; existing.PieceGrams = p.Serving; changed = true; }
+            if (changed) State.Store.SaveFood(existing);
+        }
+        PickFood(food);
+    }
+
+    async Task Confirm()
+    {
+        if (_selected is null) return;
+        var amount = ParseAmount();
+        if (amount <= 0) return;
+        var portion = _byPieces
+            ? new Portion(_selected.Id, NutritionMath.GramsFor(_selected, amount), amount)
+            : new Portion(_selected.Id, amount);
+        var f = _selected;
+        _selected = null;
+        _ready = null;
+        await OnFood.InvokeAsync((f, portion));
+    }
+
+    async Task ConfirmQuick()
+    {
+        var name = (_qName ?? "").Trim();
+        if (name.Length == 0 || (_qKcal ?? 0) <= 0) return;
+        await OnQuick.InvokeAsync((name, new QuickNutrients { Kcal = _qKcal!.Value, Protein = _qP, Carbs = _qC, Fat = _qF }));
+    }
+
+    async Task NewFood()
+    {
+        await OnClose.InvokeAsync();
+        Nav.NavigateTo("diario/alimenti/nuovo");
+    }
+
+    async Task NewReadyFood()
+    {
+        await OnClose.InvokeAsync();
+        Nav.NavigateTo("diario/alimenti/nuovo?porzione=1");
+    }
+}
