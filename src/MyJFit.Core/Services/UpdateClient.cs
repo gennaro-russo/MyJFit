@@ -136,8 +136,7 @@ public sealed class UpdateClient(HttpClient http, string manifestUrl, params str
     {
         UpdateException u => u.Message,
         HttpRequestException { StatusCode: HttpStatusCode.NotFound } => manifest
-            ? "Nessun aggiornamento pubblicato (errore 404): manca ancora il repository MyJFit su GitHub. " +
-              "Quando c'è, gli aggiornamenti arrivano da qui."
+            ? "Non trovo il file con l'ultima versione su GitHub (errore 404): riprova più tardi."
             : "Il file dell'aggiornamento non c'è sul server (errore 404): riprova più tardi.",
         HttpRequestException { StatusCode: { } code } => $"Il server degli aggiornamenti ha risposto con un errore ({(int)code}): riprova più tardi.",
         HttpRequestException => "Connessione non riuscita: controlla internet e riprova.",

@@ -9,7 +9,7 @@
     else
     {
         <span class="pf-sync-text">@Text</span>
-        <button class="pf-link" @onclick="Sync" disabled="@(!State.Health.Available)"><Icon Name="refresh" Size="18" />Aggiorna dati</button>
+        <button class="pf-link" @onclick="Sync" disabled="@(!State.Health.Available)"><Icon Name="refresh" Size="18" />Aggiorna</button>
     }
 </div>
 @if (!State.Syncing && State.LastSyncResult is { Error: { } err })

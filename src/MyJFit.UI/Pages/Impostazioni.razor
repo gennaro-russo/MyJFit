@@ -184,13 +184,13 @@
     }
 </section>
 
-<section class="pf-card">
-    <div class="pf-card-head"><h2>Informazioni</h2></div>
+<section class="pf-card pf-about">
+    <Logo Height="44" />
     <p class="pf-muted">
         MyJFit legge da Health Connect quello che scrivono Mi Fitness (Xiaomi Smart Band 10) e INSMART Health (bilancia) e non vi scrive nulla.
         Il diario conta calorie e macronutrienti solo di quello che segni tu; i consigli si basano su peso, battito e allenamenti.
         Previsioni del tempo: Open-Meteo.com (CC BY 4.0). Mappe: © OpenStreetMap contributors. Valori degli alimenti: Open Food Facts (ODbL).
-        PDF: jsPDF e svg2pdf.js (MIT), font Roboto (SIL OFL 1.1).
+        PDF: jsPDF e svg2pdf.js (MIT), caratteri Roboto e Barlow Condensed (SIL OFL 1.1).
     </p>
 </section>
 
@@ -327,10 +327,10 @@
 
     async Task Export()
     {
-        var path = Path.Combine(State.Platform.CacheDirectory, $"myjfit-{State.Now:yyyyMMdd-HHmm}.json");
-        await File.WriteAllTextAsync(path, Export_Json());
-        await State.Platform.ShareFileAsync(path, "application/json", "Dati MyJFit");
+        _dataBusy = true;
+        _dataMsg = null;
+        try { await State.ExportAsync(); }
+        catch (Exception ex) { _dataMsg = "Esportazione non riuscita: " + ex.Message; }
+        finally { _dataBusy = false; }
     }
-
-    string Export_Json() => DataExport.ToJson(State.Store);
 }

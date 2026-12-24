@@ -92,13 +92,15 @@ public static class WeightAnalysis
         var trend = Smooth(daily);
 
         // Confronto con la tendenza del giorno prima: +0,8 kg in un giorno è un picco (acqua, sale, pasto abbondante).
-        var trendByDay = trend.ToDictionary(t => t.Date, t => t.Kg);
+        // Pesate e tendenza sono in ordine di data: si scorrono insieme, una volta sola.
+        var next = 0;
         for (var i = 0; i < entries.Count; i++)
         {
             var e = entries[i];
             var day = DateOnly.FromDateTime(e.Entry.Time.ToLocalTime().DateTime);
-            var prevTrend = trend.LastOrDefault(t => t.Date < day);
-            if (prevTrend is null) continue;
+            while (next < trend.Count && trend[next].Date < day) next++;
+            if (next == 0) continue;
+            var prevTrend = trend[next - 1];
             var vs = e.Entry.Kg - prevTrend.Kg;
             entries[i] = e with { VsTrend = vs, Spike = e.Counted && vs >= 0.8 };
         }

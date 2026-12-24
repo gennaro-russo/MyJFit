@@ -118,8 +118,8 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             }
             tx.Commit();
         }
+        // Niente avviso qui: si arriva dall'apertura o dal ripristino, che tiene il blocco dell'archivio. Avvisa chi chiama.
         SetText(key, $"{DateTimeOffset.UtcNow:O} riparati {fixedIds.Count}: {string.Join(",", fixedIds)}");
-        if (fixedIds.Count > 0) NotifyChanged();
     }
 
     /// <summary>Allenamenti riparati dalla correzione della distanza: 1 = quella della 1.8.2, 2 = quella della 1.8.3.</summary>
@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     /// <summary>
     /// Sostituisce tutto l'archivio con un backup fatto da <see cref="BackupTo"/>.
     /// Prima controlla che il file sia integro e sia un archivio di questa app; se no non tocca niente.
+    /// Se qualcosa va storto durante la sostituzione, rimette i dati che c'erano.
     /// </summary>
     public void RestoreFrom(string path)
     {
@@ -189,9 +190,21 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             }
             lock (_gate)
             {
-                src.BackupDatabase(_cn);
-                Exec("PRAGMA journal_mode=WAL;");
-                Migrate();
+                using var before = new SqliteConnection("Data Source=:memory:");
+                before.Open();
+                _cn.BackupDatabase(before);
+                try
+                {
+                    src.BackupDatabase(_cn);
+                    Exec("PRAGMA journal_mode=WAL;");
+                    Migrate();
+                }
+                catch
+                {
+                    before.BackupDatabase(_cn);
+                    Exec("PRAGMA journal_mode=WAL;");
+                    throw;
+                }
             }
         }
         NotifyChanged();
@@ -373,6 +386,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     /// <summary>
     /// Distanza riletta da Health Connect per un allenamento da ricontrollare: sostituisce totale e punti
     /// (anche togliendo i punti se ora non ci sono) e chiude il ricontrollo. Senza dati nuovi resta quella riparata.
+    /// Non avvisa le schermate: si chiama in serie durante la sincronizzazione, che le aggiorna una volta sola alla fine.
     /// </summary>
     public void SetRecheckedDistance(string id, double? km, IReadOnlyList<DistPoint> points)
     {
@@ -389,7 +403,6 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             }
             cmd.ExecuteNonQuery();
         }
-        NotifyChanged();
     }
 
     /// <summary>Un tentativo in più di leggere battito e distanza per questi allenamenti.</summary>

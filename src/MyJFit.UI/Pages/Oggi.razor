@@ -12,14 +12,24 @@
     var last = s.LastWorkout;
 }
 
-<PageHeader Title="Oggi" Subtitle="@Fmt.DayLong(s.Today)">
-    <Actions>
-        <PdfShareButton Build="() => PdfReports.StatoDiForma(State, S)" Label="Condividi lo stato di forma in PDF" />
-        <a class="pf-iconbtn" href="impostazioni" aria-label="Impostazioni"><Icon Name="gear" /></a>
-    </Actions>
-</PageHeader>
-
-<SyncStatus />
+<header class="pf-top">
+    @* Le corsie della pista, come nel marchio. *@
+    <svg class="pf-top-track" viewBox="0 0 240 200" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+        <g transform="skewX(-12)" fill="none">
+            <path d="M268 -20V90A92 92 0 0 1 84 90V60" /><path d="M232 -20V90A56 56 0 0 1 120 90V60" /><path d="M304 -20V90A128 128 0 0 1 48 90V60" />
+        </g>
+    </svg>
+    <div class="pf-top-bar">
+        <Logo Height="38" />
+        <div class="pf-header-actions">
+            <PdfShareButton Build="() => PdfReports.StatoDiForma(State, S)" Label="Condividi lo stato di forma in PDF" />
+            <a class="pf-iconbtn" href="impostazioni" aria-label="Impostazioni"><Icon Name="gear" /></a>
+        </div>
+    </div>
+    <h1>@DayHeadline.For(plan)</h1>
+    <p>@Fmt.DayLong(s.Today)</p>
+    <SyncStatus />
+</header>
 
 <ConnectCard />
 

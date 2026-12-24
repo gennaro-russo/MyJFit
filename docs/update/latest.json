@@ -1,7 +1,7 @@
 {
-  "version": "1.8.4",
-  "build": 15,
+  "version": "1.9.0",
+  "build": 16,
   "apk": "https://raw.githubusercontent.com/gennaro-russo/MyJFit/main/docs/update/MyJFit.apk",
-  "sha256": "126b1d218903f11e98eda39761e9c8dcf9ee0076dcb376f6fa7aa867e297fe8f",
-  "notes": "La stessa attività scritta da due app (per esempio Mi Fitness e Google Fit) si conta una volta sola: i doppioni, anche quelli già salvati, si nascondono da soli e non entrano più in settimane, record e statistiche. Si vedono in fondo alla settimana e si possono rimettere; ogni allenamento si può anche nascondere a mano. Orario di partenza nell'elenco quando nello stesso giorno ce n'è più di uno."
+  "sha256": "828ff082d8257d427ac35bcf0ff381b8d12f03fed6482ec791d80e6fc624811d",
+  "notes": "Nuovo logo e nuova grafica: la J è una curva di pista, titoli e numeri hanno un carattere sportivo e la schermata Oggi si apre con quello che hai da fare. Corretti anche alcuni errori: l'app poteva bloccarsi ripristinando un backup vecchio, fermandosi prima nella Forza venivano segnati giri non finiti, allenamenti e pesate arrivati in ritardo potevano mancare."
 }

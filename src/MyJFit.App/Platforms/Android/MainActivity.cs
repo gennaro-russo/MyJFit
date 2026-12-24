@@ -70,6 +70,15 @@ public class MainActivity : MauiAppCompatActivity
         Current = this;
     }
 
+    protected override void OnDestroy()
+    {
+        // Chi aspettava una risposta da questa schermata non resta in attesa per sempre.
+        _pending?.TrySetCanceled();
+        _pendingRoute?.TrySetCanceled();
+        if (ReferenceEquals(Current, this)) Current = null;
+        base.OnDestroy();
+    }
+
     internal Task<HashSet<string>> RequestHealthPermissionsAsync(IEnumerable<string> permissions)
     {
         if (_healthPermissionLauncher is null)

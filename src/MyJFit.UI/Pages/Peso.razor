@@ -51,7 +51,7 @@ else
                 <span>Minimo storico <strong>@RecordView.Value(low)</strong> · @RecordView.Day(low.Date, s.Today)</span>
                 @if (low.IsRecent(s.Today, 6))
                 {
-                    <span class="pf-badge pf-badge-good">Nuovo</span>
+                    <span class="pf-badge pf-badge-record">Nuovo</span>
                 }
                 <Icon Name="chevron" Size="18" />
             </a>

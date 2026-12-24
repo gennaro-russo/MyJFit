@@ -4,6 +4,7 @@ using MyJFit.Core.Analysis;
 using MyJFit.Core.Body;
 using MyJFit.Core.Services;
 using MyJFit.Core.Nutrition;
+using MyJFit.Core.Plan;
 
 // Prova di un referto vero: «--righe file.tsv» con le righe dell'OCR (pagina, sinistra, alto, destra, basso, testo).
 var righeAt = Array.IndexOf(args, "--righe");
@@ -329,6 +330,79 @@ Check(!dinner.IsExtra && (dinner.OffPlan = true) && dinner.IsExtra, "voce di cen
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { File.Delete(db); } catch { }
+    }
+}
+
+// --- Revisione del codice 1.9 ---
+{
+    // Titolo della schermata Oggi.
+    PlanDay Pd(params (Activity A, PlanStatus S)[] items) => new() { Items = items.Select(i => new PlanItem { Activity = i.A, Status = i.S }).ToList() };
+    var (todo, done, skip) = (PlanStatus.Planned, PlanStatus.Done, PlanStatus.Skipped);
+    Check(DayHeadline.For(null) == "Oggi si recupera" && DayHeadline.For(Pd((Activity.Rest, todo))) == "Oggi si recupera"
+          && DayHeadline.For(Pd((Activity.LongRun, todo))) == "Oggi si corre" && DayHeadline.For(Pd((Activity.LongRun, done))) == "Corsa fatta"
+          && DayHeadline.For(Pd((Activity.LunchWalk, todo), (Activity.StrengthA, todo))) == "Passo svelto e forza"
+          && DayHeadline.For(Pd((Activity.LunchWalk, done), (Activity.StrengthA, todo))) == "Manca solo la forza"
+          && DayHeadline.For(Pd((Activity.LunchWalk, done), (Activity.StrengthA, done))) == "Tutto fatto"
+          && DayHeadline.For(Pd((Activity.LunchWalk, skip), (Activity.StrengthA, todo))) == "Oggi forza"
+          && DayHeadline.For(Pd((Activity.LunchWalk, skip))) == "Oggi si recupera", "Oggi: il titolo dice che cosa resta da fare");
+
+    var root = Path.Combine(Path.GetTempPath(), "myjfit-rev-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        // Backup di una versione vecchia, con una distanza da riparare: durante il ripristino l'archivio è bloccato,
+        // e gli avvisi alle schermate devono partire solo dopo (prima: blocco incrociato e app ferma).
+        var oldDb = Path.Combine(root, "vecchio.db");
+        var t0 = new DateTimeOffset(2026, 12, 5, 8, 0, 0, TimeSpan.FromHours(1));
+        using (var st = new MyJFit.Core.Store.DataStore(oldDb))
+        {
+            var pts = Enumerable.Range(1, 60).Select(i => new DistPoint(i * 60, i * 170.0)).Append(new DistPoint(3601, 10200 + 9800)).ToList();
+            st.UpsertWorkouts(new[] { new Workout { Id = "r", Start = t0, End = t0.AddSeconds(3601), ExerciseType = 56, Source = "com.xiaomi.wearable", DistanceKm = 20, Distance = pts } });
+            st.BackupTo(Path.Combine(root, "b.db"));
+        }
+        using (var raw = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + Path.Combine(root, "b.db") + ";Pooling=False"))
+        {
+            raw.Open();
+            using var cmd = raw.CreateCommand();
+            cmd.CommandText = "DELETE FROM kv WHERE key LIKE 'riparazione%'";
+            cmd.ExecuteNonQuery();
+        }
+        using (var st = new MyJFit.Core.Store.DataStore(Path.Combine(root, "mio.db")))
+        {
+            var notices = 0;
+            var free = true;
+            st.Changed += () => { notices++; free &= Task.Run(() => st.GetText("x")).Wait(2000); };
+            st.RestoreFrom(Path.Combine(root, "b.db"));
+            Check(notices > 0 && free && st.GetWorkout("r")!.DistanceKm is < 11, "ripristino: di un backup vecchio, le schermate si avvisano ad archivio libero (niente blocco)");
+
+            // Un backup che supera i controlli ma si rompe durante la migrazione: restano i dati di prima.
+            var broken = Path.Combine(root, "rotto.db");
+            using (var raw = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + broken + ";Pooling=False"))
+            {
+                raw.Open();
+                using var cmd = raw.CreateCommand();
+                cmd.CommandText = "CREATE TABLE weighins(id TEXT); CREATE TABLE workouts(id TEXT); CREATE TABLE kv(key TEXT);";
+                cmd.ExecuteNonQuery();
+            }
+            var restoreFailed = false;
+            try { st.RestoreFrom(broken); } catch { restoreFailed = true; }
+            Check(restoreFailed && st.GetWorkouts().Count == 1 && st.GetProfile() is not null, "ripristino: se non riesce, i dati di prima restano al loro posto");
+        }
+
+        // Cache della mappa.
+        var tiles = Path.Combine(root, "tiles");
+        Directory.CreateDirectory(tiles);
+        void Tile(string n, int size, DateTime when) { var f = Path.Combine(tiles, n); File.WriteAllBytes(f, new byte[size]); File.SetLastWriteTimeUtc(f, when); }
+        var nowUtc = DateTime.UtcNow;
+        Tile("nuovo.png", 400, nowUtc); Tile("ieri.png", 400, nowUtc.AddDays(-1)); Tile("mese.png", 400, nowUtc.AddDays(-40));
+        Tile("vecchio.png", 10, nowUtc.AddDays(-120)); Tile("a.png.x.tmp", 10, nowUtc.AddHours(-3));
+        MapTiles.Trim(tiles, nowUtc, 1000);
+        Check(Directory.GetFiles(tiles).Select(Path.GetFileName).Order().SequenceEqual(new[] { "ieri.png", "nuovo.png" }), "mappa: la cache toglie riquadri vecchi, file a metà e quelli oltre il limite");
+    }
+    finally
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(root, true); } catch { }
     }
 }
 
@@ -816,7 +890,7 @@ finally
     try
     {
         var e404 = await Error(() => Client("manca").CheckAsync(5));
-        Check(e404 is not null && e404.Contains("404") && e404.Contains("Nessun aggiornamento pubblicato"), "aggiornamento: canale che non esiste (404) → messaggio chiaro, non l'errore tecnico");
+        Check(e404 is not null && e404.Contains("404") && e404.Contains("riprova più tardi"), "aggiornamento: canale che non esiste (404) → messaggio chiaro, non l'errore tecnico");
         Check((await Error(() => Client("bad").CheckAsync(5)))?.Contains("non è leggibile") == true, "aggiornamento: latest.json rotto → messaggio chiaro");
         Check(await Client("old").CheckAsync(5) is null, "aggiornamento: stessa build già installata → niente da fare");
         Check((await Error(() => Client("far").CheckAsync(5)))?.Contains("non è valido") == true, "aggiornamento: APK su http di un altro sito → rifiutato");
@@ -825,7 +899,7 @@ finally
         var viaSecond = await new UpdateClient(http, site + "manca/latest.json", site + "ok/latest.json").CheckAsync(5);
         Check(viaSecond is { Build: 7 }, "aggiornamento: il primo indirizzo non c'è (404) → trovata al secondo (Pages spente o accese)");
         var both404 = await Error(() => new UpdateClient(http, site + "manca/latest.json", site + "manca2/latest.json").CheckAsync(5));
-        Check(both404?.Contains("manca ancora il repository MyJFit") == true, "aggiornamento: nessuno dei due indirizzi → messaggio chiaro su cosa manca");
+        Check(both404?.Contains("Non trovo il file con l'ultima versione") == true, "aggiornamento: nessuno dei due indirizzi → messaggio chiaro su cosa manca");
 
         double lastProgress = 0;
         var path = await Client("ok").DownloadAsync(info!, dir, new SyncProgress(p => lastProgress = p));

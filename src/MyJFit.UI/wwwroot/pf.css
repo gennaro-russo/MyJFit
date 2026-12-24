@@ -1,4 +1,8 @@
-/* MyJFit — stile dell'app (chiaro e scuro). .pf-light rimette il tema chiaro (per i grafici copiati nei PDF). */
+/* MyJFit — stile dell'app (chiaro e scuro). .pf-light rimette il tema chiaro (per i grafici copiati nei PDF).
+   Titoli e numeri: Barlow Condensed corsivo (--font-d). Testi: il carattere di sistema.
+   Petrolio e menta sono il marchio; il corallo si usa solo per i record e il punto del logo. */
+@font-face { font-family: "MyJFit Display"; src: url("fonts/barlow-condensed-latin-600-italic.woff2") format("woff2"); font-weight: 400 600; font-display: block; }
+@font-face { font-family: "MyJFit Display"; src: url("fonts/barlow-condensed-latin-700-italic.woff2") format("woff2"); font-weight: 700 900; font-display: block; }
 :root, .pf-light {
     --bg: #f3f6f5;
     --card: #ffffff;
@@ -22,6 +26,14 @@
     --fig-far: #a9b4be;
     --prop: #8996a1;
     --mat: #dce3e8;
+
+    --petrol: #06423d;
+    --petrol-2: #0b5750;
+    --mint: #38e0c4;
+    --coral: #ff6a3d;
+    --hot: #c93a12;
+    --hot-soft: #ffe9e1;
+    --font-d: "MyJFit Display", "Roboto Condensed", system-ui, sans-serif;
 
     --r-card: 18px;
     --r-ctl: 12px;
@@ -49,6 +61,8 @@
         --shadow: none;
 
 
+        --hot: #ff9a78;
+        --hot-soft: #3d2017;
         --fig: #e6ecf1;
         --fig-far: #53626f;
         --prop: #6a7986;
@@ -71,12 +85,12 @@ button { font: inherit; color: inherit; }
 h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 p { margin: 0; }
 
-.pf-boot { display: grid; place-items: center; height: 100vh; color: var(--muted); font-weight: 600; }
+.pf-boot { display: grid; place-items: center; height: 100vh; background: var(--petrol); }
 .pf-icon { display: inline-block; flex: none; vertical-align: middle; }
 
 /* Struttura */
 .pf-app { min-height: 100vh; }
-.pf-safe-top { height: env(safe-area-inset-top, 0px); background: var(--bg); position: sticky; top: 0; z-index: 5; }
+.pf-safe-top { height: env(safe-area-inset-top, 0px); background: var(--petrol); position: sticky; top: 0; z-index: 5; }
 .pf-main {
     max-width: 640px;
     margin: 0 auto;
@@ -98,7 +112,7 @@ p { margin: 0; }
 }
 .pf-tab .pf-icon { width: 24px; height: 24px; padding: 3px 14px; box-sizing: content-box; border-radius: 999px; transition: background .15s; }
 .pf-tab.active { color: var(--accent); }
-.pf-tab.active .pf-icon { background: var(--accent-soft); }
+.pf-tab.active .pf-icon { background: var(--petrol); color: var(--mint); }
 
 .pf-header { display: flex; align-items: center; gap: 8px; padding: 14px 0 12px; min-height: 64px; }
 .pf-header-text { flex: 1; min-width: 0; }
@@ -164,7 +178,7 @@ p { margin: 0; }
 .pf-hero-value small, .pf-kv-value small, .pf-tile-value small { font-size: .45em; font-weight: 600; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .pf-hero-label { color: var(--muted); font-size: 14px; }
 .pf-hero-side { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
-.pf-kv-label { display: block; color: var(--muted); font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pf-kv-label { display: block; color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .pf-kv-value { display: block; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pf-kv-value.pf-big { font-size: 32px; line-height: 1.1; }
 .pf-kv-note { display: block; color: var(--muted); font-size: 13.5px; }
@@ -691,7 +705,7 @@ a.pf-btn { text-decoration: none; }
 
 /* BIA: modulo letto dal referto, scelta del valore del grafico */
 .pf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px; }
-.pf-form-h { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 18px 0 8px; }
+.pf-form-h { font-size: 12px; font-weight: 700; color: var(--muted); margin: 18px 0 8px; }
 .pf-form label.pf-ocr-hit input { border-color: var(--accent); background: var(--accent-soft); }
 .pf-ocr-legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .pf-ocr-legend::before { content: ""; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent-soft); }
@@ -761,3 +775,86 @@ a.pf-btn { text-decoration: none; }
 .pf-dup-note a { color: var(--accent); font-weight: 650; }
 .pf-dup-note .pf-btn { margin-top: 10px; }
 .pf-footnote .pf-link { font-size: 13px; }
+
+/* ===================== IDENTITÀ 1.9 ===================== */
+h1, h2, .pf-exercise-head h2, .pf-sheet h2 { font-family: var(--font-d); font-weight: 700; letter-spacing: 0; }
+.pf-header h1 { font-size: 38px; line-height: 1; }
+.pf-header p { margin-top: 5px; }
+.pf-card-head .pf-link { white-space: nowrap; flex: none; }
+.pf-card-head h2 { font-size: 23px; line-height: 1.1; }
+.pf-card-accent h2, .pf-day-head h2, .pf-exercise-head h2 { font-size: 23px; line-height: 1.1; }
+.pf-week-head h2 { font-size: 21px; white-space: nowrap; }
+.pf-sheet h2 { font-size: 27px; line-height: 1.1; }
+.pf-guided-body h1 { font-size: 40px; line-height: 1; }
+
+/* Numeri: stesso carattere dei titoli, più grandi perché è stretto. Le unità restano nel carattere dei testi. */
+.pf-hero-value, .pf-big-num, .pf-kv-value, .pf-tile-value, .pf-ro-v, .pf-ro-v2, .pf-num, .pf-rec-value, .pf-timer, .pf-stepper-value,
+.pf-dots-text, .pf-meal-kcal, .pf-macro-grid strong, .pf-day-row .pf-day-kcal, .pf-plan-time, .pf-exercise-num, .pf-meal-split strong {
+    font-family: var(--font-d); font-weight: 700; letter-spacing: .005em;
+}
+.pf-hero-value { font-size: 62px; line-height: .95; }
+.pf-big-num { font-size: 44px; line-height: 1; }
+.pf-macro-kcal .pf-big-num { font-size: 50px; }
+.pf-oggi-diet .pf-big-num { font-size: 42px; }
+.pf-kv-value { font-size: 25px; line-height: 1.15; }
+.pf-kv-value.pf-big { font-size: 44px; line-height: 1; }
+.pf-tile-value { font-size: 25px; line-height: 1.1; white-space: nowrap; }
+.pf-tile { padding: 10px 8px; }
+.pf-ro-v { font-size: 26px; }
+.pf-ro-v2 { font-size: 20px; }
+.pf-num { font-size: 23px; line-height: 1.1; }
+.pf-rec-value { font-size: 25px; line-height: 1.1; }
+.pf-dots-text, .pf-plan-time, .pf-meal-split strong { font-size: 19px; }
+.pf-meal-kcal { font-size: 21px; }
+.pf-macro-grid strong { font-size: 23px; line-height: 1.15; }
+.pf-day-row .pf-day-kcal { font-size: 23px; line-height: 1.1; }
+.pf-exercise-num { font-size: 19px; }
+.pf-stepper-value { font-size: 25px; }
+.pf-timer { font-size: 124px; line-height: .9; }
+.pf-timer-text { font-size: 44px; line-height: 1; }
+.pf-hero-value small, .pf-big-num small, .pf-kv-value small, .pf-tile-value small, .pf-ro-v small, .pf-ro-v2 small, .pf-num small,
+.pf-day-row .pf-day-kcal small, .pf-day-row .pf-day-kcal .warn {
+    font-family: system-ui, "Roboto", sans-serif; font-style: normal; font-weight: 600; letter-spacing: 0;
+}
+.pf-hero-value small { font-size: 18px; }
+.pf-kv-value small, .pf-tile-value small { font-size: 12px; margin-left: 3px; }
+.pf-kv-label, .pf-form-h { font-size: 13px; }
+
+/* Superfici più pulite: le schede si staccano per il colore, non per l'ombra. */
+.pf-card { box-shadow: none; border-color: transparent; }
+@media (prefers-color-scheme: dark) { .pf-card { border-color: var(--line); } }
+
+/* Marchio */
+.pf-logo { display: block; flex: none; }
+.pf-logo-text, .pf-logo-lane-out { fill: var(--text); }
+.pf-logo-lane-in { fill: var(--accent); }
+.pf-logo-dot { fill: var(--coral); }
+.pf-about .pf-logo { margin: 2px 0 14px; }
+
+/* Apertura della schermata Oggi: a tutta larghezza, continua la barra di stato. */
+.pf-top { position: relative; overflow: hidden; margin: -6px -16px 14px; padding: 12px 16px 10px; background: var(--petrol); color: #fff; }
+@media (min-width: 640px) { .pf-top { border-radius: 0 0 20px 20px; } }
+.pf-top-track { position: absolute; right: 0; top: 0; height: 100%; width: 270px; pointer-events: none; }
+.pf-top-track path { stroke: var(--petrol-2); stroke-width: 30; }
+.pf-top > :not(.pf-top-track) { position: relative; }
+.pf-top-bar { display: flex; align-items: center; justify-content: space-between; }
+.pf-top .pf-logo-text, .pf-top .pf-logo-lane-out { fill: #fff; }
+.pf-top .pf-logo-lane-in { fill: var(--mint); }
+.pf-top .pf-iconbtn { color: #fff; }
+.pf-top .pf-iconbtn:active { background: rgba(255, 255, 255, .16); }
+.pf-top h1 { font-size: 54px; line-height: .92; margin-top: 26px; text-wrap: balance; }
+.pf-top > p:not(.pf-callout) { margin-top: 12px; font-size: 16px; color: #cfe9e4; }
+.pf-top .pf-sync { margin: 14px 0 0; color: #cfe9e4; }
+.pf-top .pf-sync.is-busy, .pf-top .pf-link { color: var(--mint); }
+.pf-top .pf-spinner { border-color: rgba(255, 255, 255, .25); border-top-color: var(--mint); }
+
+/* Record: l'unico posto con il corallo. */
+.pf-badge-record { background: var(--hot-soft); color: var(--hot); border-color: transparent; }
+.pf-rec-head > .pf-icon:first-child, .pf-rec-inline > .pf-icon:first-child { color: var(--hot); }
+.pf-rec-head .pf-info-btn .pf-icon { color: var(--muted); }
+
+:where(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition: none !important; } .pf-spinner, .pf-spin { animation-duration: 2s !important; } }
+
+/* Telefoni stretti (360 px): numeri dei riquadri un po' più piccoli, così l'unità resta accanto. */
+@media (max-width: 379px) { .pf-tile-value { font-size: 22px; } .pf-tile-value small { font-size: 11px; margin-left: 2px; } .pf-tile { padding: 10px 7px; } .pf-tiles { gap: 8px; } }

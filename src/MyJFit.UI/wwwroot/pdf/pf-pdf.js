@@ -230,11 +230,26 @@
     return lines.length * lh;
   };
 
-  Pdf.prototype.header = function () {
+  /* Marchio in cima (vettoriale, da logo.svg). Se non si carica resta il nome scritto. */
+  Pdf.prototype.logo = async function () {
+    try {
+      var r = await fetch(BASE + "logo.svg");
+      if (!r.ok) return false;
+      var el = new DOMParser().parseFromString(await r.text(), "image/svg+xml").documentElement;
+      var vb = el.getAttribute("viewBox").split(/\s+/).map(Number), h = 24;
+      await this.doc.svg(el, { x: M, y: this.y - 6, width: h * vb[2] / vb[3], height: h });
+      return true;
+    } catch (e) { return false; }
+  };
+
+  Pdf.prototype.header = async function () {
     var m = this.meta;
-    this.font(9, true, C.accent);
-    this.doc.text("MyJFit", M, this.y + 8);
-    this.y += 14;
+    if (await this.logo()) this.y += 26;
+    else {
+      this.font(9, true, C.accent);
+      this.doc.text("MyJFit", M, this.y + 8);
+      this.y += 14;
+    }
     var t = this.wrap(m.title || "", CW, 19, true);
     this.y += this.lines(t, M, 19, true, C.text);
     if (m.subtitle) {
@@ -526,7 +541,7 @@
   };
 
   Pdf.prototype.run = async function (blocks) {
-    this.header();
+    await this.header();
     for (var i = 0; i < blocks.length; i++) {
       var b = blocks[i];
       switch (b.t) {

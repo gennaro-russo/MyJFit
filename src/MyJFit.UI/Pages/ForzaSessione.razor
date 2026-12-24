@@ -137,11 +137,19 @@ else
             case Phase.Done:
                 <div class="pf-guided-body pf-center">
                     <Icon Name="good" Size="56" Class="pf-done-icon" />
-                    <h1>Fatto!</h1>
-                    <p>@_rounds giri di @_session.Title in @Fmt.DurationShort(_elapsedSec / 60.0).</p>
+                    @if (_doneRounds == 0)
+                    {
+                        <h1>Ti sei fermato prima</h1>
+                        <p>Nessun giro completo di @_session.Title: non c'è niente da segnare nel registro.</p>
+                    }
+                    else
+                    {
+                        <h1>@(_doneRounds == _rounds ? "Fatto!" : "Ben fatto lo stesso")</h1>
+                        <p>@(_doneRounds == 1 ? "1 giro completo" : $"{_doneRounds} giri completi")@(_doneRounds == _rounds ? "" : $" su {_rounds}") di @_session.Title in @Fmt.DurationShort(_elapsedSec / 60.0).</p>
+                    }
                 </div>
                 <div class="pf-guided-actions">
-                    @if (_saved)
+                    @if (_saved || _doneRounds == 0)
                     {
                         <a class="pf-btn pf-btn-primary pf-wide" href="forza">Torna a Forza</a>
                     }
@@ -163,6 +171,8 @@ else
     StrengthSession? _session;
     Phase _phase = Phase.Overview;
     int _rounds, _round, _index, _remaining, _elapsedSec;
+    /// <summary>Giri finiti fino all'ultimo esercizio: solo questi vanno nel registro e nei record.</summary>
+    int _doneRounds;
     bool _paused, _saved;
     DateTimeOffset _startedAt;
     System.Threading.Timer? _timer;
@@ -178,6 +188,7 @@ else
     void Start()
     {
         _round = 1;
+        _doneRounds = 0;
         _index = 0;
         _saved = false;
         _startedAt = State.Now;
@@ -220,6 +231,7 @@ else
         {
             case Phase.Work:
                 var lastInRound = _index == s.Exercises.Length - 1;
+                if (lastInRound) _doneRounds = _round;
                 if (lastInRound && _round == _rounds)
                 {
                     Finish();
@@ -286,7 +298,7 @@ else
 
     void Save()
     {
-        State.LogStrength(_session!.Code, _round, _elapsedSec);
+        State.LogStrength(_session!.Code, _doneRounds, _elapsedSec);
         _saved = true;
     }
 

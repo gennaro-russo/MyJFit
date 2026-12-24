@@ -95,7 +95,13 @@ public sealed class AppState
     {
         get
         {
-            lock (_gate) return _snapshot ??= Build();
+            lock (_gate)
+            {
+                // App rimasta aperta oltre la mezzanotte: «oggi» è cambiato e i calcoli vanno rifatti.
+                if (_snapshot is { } s && s.Today != DateOnly.FromDateTime(Now.LocalDateTime)) _snapshot = null;
+                if (_snapshot is null) _balance = null;
+                return _snapshot ??= Build();
+            }
         }
     }
 
@@ -104,7 +110,11 @@ public sealed class AppState
     {
         get
         {
-            lock (_gate) return _balance ??= BuildBalance(Snapshot);
+            lock (_gate)
+            {
+                var s = Snapshot; // prima la fotografia: se è scaduta azzera anche il bilancio
+                return _balance ??= BuildBalance(s);
+            }
         }
     }
 
@@ -263,7 +273,6 @@ public sealed class AppState
     public async Task<UpdateInfo?> CheckUpdatesAsync(bool manual)
     {
         if (!manual && (_askedUpdateThisSession || Now - _lastUpdateCheck < TimeSpan.FromHours(3))) return null;
-        _lastUpdateCheck = Now;
         UpdateMessage = null;
         try
         {
@@ -273,6 +282,7 @@ public sealed class AppState
                 return null;
             }
             var info = await Updates.CheckAsync();
+            _lastUpdateCheck = Now; // solo se il controllo è riuscito: offline o con un errore si riprova al prossimo ritorno nell'app
             if (info is null)
             {
                 if (manual) UpdateMessage = $"Hai già l'ultima versione ({Updates.Version}).";
@@ -446,6 +456,17 @@ public sealed class AppState
     }
 
     // ---------- Backup ----------
+
+    /// <summary>Esporta i dati in un file leggibile (JSON) e apre la condivisione. Nella cache resta solo l'ultimo.</summary>
+    public async Task ExportAsync()
+    {
+        var dir = Platform.CacheDirectory;
+        foreach (var old in Directory.GetFiles(dir, "myjfit-*.json"))
+            try { File.Delete(old); } catch { }
+        var path = Path.Combine(dir, $"myjfit-{Now:yyyyMMdd-HHmm}.json");
+        await Task.Run(() => File.WriteAllText(path, DataExport.ToJson(Store)));
+        await Platform.ShareFileAsync(path, "application/json", "Dati MyJFit");
+    }
 
     /// <summary>Salva una copia completa dell'archivio e apre la condivisione per metterla al sicuro.</summary>
     public async Task BackupAsync()

@@ -20,6 +20,38 @@ public sealed class MapTiles
         _dir = cacheDir;
         _userAgent = $"MyJFit/{appVersion} (app personale Android; it.pesoforma.app)";
         try { Directory.CreateDirectory(_dir); } catch { }
+        _ = Task.Run(() => Trim(_dir, DateTime.UtcNow));
+    }
+
+    /// <summary>
+    /// Pulizia della cache: via i riquadri di oltre 90 giorni (restano utili offline fino ad allora), i file lasciati a metà
+    /// e, oltre i 60 MB, i più vecchi.
+    /// </summary>
+    public static void Trim(string dir, DateTime utcNow, long maxBytes = 60_000_000)
+    {
+        try
+        {
+            long kept = 0;
+            foreach (var f in new DirectoryInfo(dir).GetFiles().OrderByDescending(f => f.LastWriteTimeUtc))
+            {
+                var stale = f.LastWriteTimeUtc < utcNow.AddDays(-90) || (f.Extension == ".tmp" && f.LastWriteTimeUtc < utcNow.AddHours(-1));
+                if (stale || kept + f.Length > maxBytes) { try { f.Delete(); } catch { } }
+                else kept += f.Length;
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>Scrive il riquadro tutto o niente: se la schermata si chiude a metà non resta un'immagine tronca in cache.</summary>
+    static async Task SaveAsync(string file, byte[] bytes)
+    {
+        var tmp = $"{file}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(tmp, bytes).ConfigureAwait(false);
+            File.Move(tmp, file, overwrite: true);
+        }
+        catch { try { File.Delete(tmp); } catch { } }
     }
 
     /// <summary>Il riquadro come immagine pronta da mettere nella pagina, oppure null se non si riesce a scaricarlo.</summary>
@@ -55,7 +87,7 @@ public sealed class MapTiles
                 if (resp.IsSuccessStatusCode)
                 {
                     bytes = await resp.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
-                    try { await File.WriteAllBytesAsync(file, bytes, ct).ConfigureAwait(false); } catch { }
+                    await SaveAsync(file, bytes).ConfigureAwait(false);
                 }
             }
             catch { }

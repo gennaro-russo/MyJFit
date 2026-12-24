@@ -67,3 +67,10 @@ In Impostazioni → Aggiornamenti c'è il pulsante per controllare subito; finch
 la risposta è 404 e il controllo manuale lo dice. Controllo, download (file `.part`, impronta sha256,
 file già scaricato riusato) e messaggi sono in `UpdateClient` (MyJFit.Core) e hanno i loro test, anche contro
 GitHub Pages vero con `-- --rete`.
+
+## Marchio e grafica
+
+- Il segno è una J fatta di due corsie di pista d'atletica, con il punto corallo come testa del corridore. Icona, apertura, logo nell'app e
+  nei PDF si generano tutti da `scripts/marchio.py` (serve Barlow Condensed ExtraBold Italic): si modifica lo script, non i file.
+- Colori: petrolio `#06423D`, menta `#38E0C4`, corallo `#FF6A3D` (solo logo e record). I colori dei grafici hanno token propri in `pf.css`.
+- Titoli e numeri in Barlow Condensed corsivo (`wwwroot/fonts`, licenza SIL OFL 1.1), testi nel carattere di sistema.

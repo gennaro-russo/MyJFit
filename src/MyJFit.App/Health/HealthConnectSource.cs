@@ -11,7 +11,8 @@ namespace MyJFit.App.Health;
 /// <summary>
 /// Sincronizzazione da Health Connect all'archivio dell'app.
 /// Prima volta: 120 giorni (30 senza il permesso per i dati passati). Poi: dall'ultima sincronizzazione meno 2 giorni
-/// (dalla mezzanotte, per i dati che si sommano per giorno).
+/// (dalla mezzanotte, per i dati che si sommano per giorno). Allenamenti e pesate si rileggono da 14 giorni prima:
+/// sono pochi e la band può scriverli in ritardo, se il telefono non la vede per qualche giorno.
 /// Il battito e la distanza si leggono solo dentro gli allenamenti, e solo per quelli che non li hanno già
 /// (con al massimo 3 tentativi, così un errore passeggero non li lascia vuoti per sempre).
 /// </summary>
@@ -67,11 +68,13 @@ public sealed class HealthConnectSource : IHealthSource
 
         var now = DateTimeOffset.Now;
         var history = granted.Contains(HealthConnectGateway.History);
-        var firstSync = state.LastSync is null;
+        // Anche quando arriva il permesso per i dati passati: prima si erano letti solo 30 giorni.
+        var firstSync = state.LastSync is null || (history && !state.HistoryGranted);
         var from = firstSync ? now.AddDays(history ? -120 : -30) : state.LastSync!.Value.AddDays(-2);
         // Passi, sonno e battito a riposo si sommano per giorno: si parte da mezzanotte, altrimenti
         // il primo giorno arriverebbe a metà e coprirebbe il valore intero già salvato.
         var dayFrom = LocalMidnight(from.LocalDateTime);
+        var eventsFrom = firstSync ? from : state.LastSync!.Value.AddDays(-14);
         var to = now.AddMinutes(5);
 
         var workouts = new List<Workout>();
@@ -98,7 +101,7 @@ public sealed class HealthConnectSource : IHealthSource
         await Step("Allenamenti", granted.Contains(HealthConnectGateway.Exercise), async () =>
         {
             progress?.Report("Allenamenti…");
-            await _hc.ReadAllAsync<ExerciseSessionRecord>(from, to, r =>
+            await _hc.ReadAllAsync<ExerciseSessionRecord>(eventsFrom, to, r =>
             {
                 var (id, src, how) = FullMeta(r.Metadata);
                 workouts.Add(new Workout
@@ -122,7 +125,7 @@ public sealed class HealthConnectSource : IHealthSource
         await Step("Pesate", granted.Contains(HealthConnectGateway.Weight), async () =>
         {
             progress?.Report("Pesate…");
-            await _hc.ReadAllAsync<WeightRecord>(from, to, r =>
+            await _hc.ReadAllAsync<WeightRecord>(eventsFrom, to, r =>
             {
                 var (id, src) = Meta(r.Metadata);
                 double kg;
@@ -133,7 +136,7 @@ public sealed class HealthConnectSource : IHealthSource
 
         await Step("Grasso corporeo", granted.Contains(HealthConnectGateway.BodyFat), async () =>
         {
-            await _hc.ReadAllAsync<BodyFatRecord>(from, to, r =>
+            await _hc.ReadAllAsync<BodyFatRecord>(eventsFrom, to, r =>
             {
                 double pct;
                 using (var p = r.Percentage) pct = p.Value;
@@ -440,14 +443,14 @@ public sealed class HealthConnectSource : IHealthSource
         w.Hr = points.GroupBy(p => p.Sec).Select(g => g.First()).OrderBy(p => p.Sec).ToList();
     }
 
-    /// <summary>
-    /// Distanza dell'allenamento: un'app sola (quella dell'allenamento), senza i riassunti che si sovrappongono
-    /// ai tratti minuto per minuto e senza salti impossibili (vedi <see cref="DistanceData.Build"/>).
-    /// </summary>
     /// <summary>Il percorso GPS già salvato (per i parziali al km), se c'è.</summary>
     static List<RoutePoint>? RouteOf(DataStore store, Workout w) =>
         w.RouteStatus == RouteStatus.Available ? store.GetRoute(w.Id) : null;
 
+    /// <summary>
+    /// Distanza dell'allenamento: un'app sola (quella dell'allenamento), senza i riassunti che si sovrappongono
+    /// ai tratti minuto per minuto e senza salti impossibili (vedi <see cref="DistanceData.Build"/>).
+    /// </summary>
     async Task ReadDistance(Workout w, IReadOnlyList<RoutePoint>? route)
     {
         var startMs = w.Start.ToUnixTimeMilliseconds();
